@@ -10,7 +10,6 @@ namespace Headroom
 {
     internal sealed class HeadroomApp
     {
-        public const string Version = "1.0.0";
         private const long MB = 1024L * 1024L;
         private const long GB = 1024L * MB;
 
@@ -19,19 +18,24 @@ namespace Headroom
         private readonly ProcessEngine _engine;
         private readonly StartupSecurityEngine _security;
         private readonly FileScanner _scanner;
+        private readonly PerformanceCenter _perf;
         private readonly object _actionLock = new object();
         private bool _firstSnapshotLogged = false;
 
         public Action<JObj> Emit;
+        /// <summary>Marshals a callback to the window thread (set by MainWindow).</summary>
+        public Action<Action> RunOnUi;
         /// <summary>Handles window and native-dialog methods (set by MainWindow). Return null when not handled.</summary>
         public Func<string, Dictionary<string, object>, JObj> ExtraHandler;
 
         public ConfigStore Store { get { return _store; } }
         public GameLibrary Library { get { return _library; } }
+        public HardwareInfo Hardware { get { return _perf.Hardware; } }
 
         public HeadroomApp()
         {
             _store = new ConfigStore();
+            _perf = new PerformanceCenter(_store);
             _library = new GameLibrary(_store);
             _engine = new ProcessEngine(_store, _library);
             _security = new StartupSecurityEngine(_store);
@@ -72,6 +76,13 @@ namespace Headroom
                 case "settings.update": return UpdateSettings(p);
                 case "settings.saveKey": return SaveKey(JsonUtil.Str(p, "apiKey", ""));
                 case "settings.clearKey": return ClearKey();
+                case "profile.set": return SetProfile(JsonUtil.Str(p, "profileId", ""));
+                case "perf.optimize": return OptimizeNow();
+                case "perf.cleanTemp": return CleanTempNow();
+                case "perf.tempScan": return TempScanNow();
+                case "perf.setGpuPref": return SetGpuPref(JsonUtil.Bool(p, "high", true));
+                case "perf.refreshHardware": _perf.RefreshHardware(); return GetSnapshot();
+                case "xvirus.remove": return RemoveXvirusEngine();
                 case "file.scan": return StartFileScan(JsonUtil.Str(p, "path", ""), JsonUtil.Str(p, "scanId", ""));
                 case "file.upload": return StartUpload(JsonUtil.Str(p, "scanId", ""), JsonUtil.Str(p, "path", ""), JsonUtil.Str(p, "sha256", ""));
                 case "app.copy":
@@ -80,6 +91,145 @@ namespace Headroom
                 default:
                     throw new ApiException("unknown_method", "Headroom does not know that action (" + method + ").");
             }
+        }
+
+        /// <summary>
+        /// Handles slow performance actions on worker threads so the window stays responsive while temp files are scanned or cleaned.
+        /// Returns true when the request was accepted; ok(result) or fail(error) is then called exactly once, possibly from another thread.
+        /// </summary>
+        public bool TryHandleAsync(string method, Dictionary<string, object> p, Action<JObj> ok, Action<ApiException> fail)
+        {
+            if (method == "perf.tempScan")
+            {
+                ProfileDef def = Profiles.Get(_store.Config.ActiveProfile);
+                int age = def.TempAgeHours;
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try
+                    {
+                        TempScanResult scan = _perf.ScanTemp(age, true);
+                        ok(PerformanceCenter.TempScanToJson(scan));
+                    }
+                    catch (Exception ex)
+                    {
+                        fail(new ApiException("temp_scan_failed", "Temp folders could not be scanned: " + ex.Message));
+                    }
+                });
+                return true;
+            }
+            if (method == "perf.cleanTemp")
+            {
+                ProfileDef def = Profiles.Get(_store.Config.ActiveProfile);
+                _perf.CleanTempInBackground(def.TempAgeHours, 7000, delegate(TempCleanSummary c)
+                {
+                    PostToUi(delegate
+                    {
+                        try
+                        {
+                            lock (_actionLock)
+                            {
+                                string detail = CleanDetail(c, def);
+                                AddEvent("clean", "Cleaned temp files", detail, c.FreedBytes > 0 ? "good" : "info");
+                                JObj summary = new JObj().Set("freedBytes", c.FreedBytes).Set("removed", c.Removed).Set("skipped", c.Skipped).Set("ageHours", c.AgeHours).Set("detail", detail);
+                                ok(new JObj().Set("summary", summary).Set("snapshot", GetSnapshot()));
+                            }
+                        }
+                        catch (Exception ex) { fail(new ApiException("internal", "Something went wrong: " + ex.Message)); }
+                    });
+                });
+                return true;
+            }
+            if (method == "perf.optimize")
+            {
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    ProfileDef def;
+                    ProfileApplyResult r;
+                    try
+                    {
+                        lock (_actionLock)
+                        {
+                            def = Profiles.Get(_store.Config.ActiveProfile);
+                            GameInfo game = _library.Find(SelectedId());
+                            r = _perf.ApplyProfile(def, game);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        PostToUi(delegate { fail(new ApiException("optimize_failed", "Optimize could not run: " + ex.Message)); });
+                        return;
+                    }
+                    TempCleanSummary c;
+                    try { c = _perf.CleanTemp(def.TempAgeHours, 7000); }
+                    catch (Exception ex)
+                    {
+                        PostToUi(delegate { fail(new ApiException("clean_failed", "Temp files could not be cleaned: " + ex.Message)); });
+                        return;
+                    }
+                    PostToUi(delegate
+                    {
+                        try
+                        {
+                            lock (_actionLock)
+                            {
+                                ProfileApplyResult done = _perf.FinishOptimize(r, def, c);
+                                AddEvent("optimize", "Optimized for " + def.Name, done.Summary, "good");
+                                ok(new JObj().Set("summary", PerformanceCenter.ApplyResultToJson(done)).Set("snapshot", GetSnapshot()));
+                            }
+                        }
+                        catch (Exception ex) { fail(new ApiException("internal", "Something went wrong: " + ex.Message)); }
+                    });
+                });
+                return true;
+            }
+            return false;
+        }
+
+        private void PostToUi(Action action)
+        {
+            if (action == null) return;
+            Action<Action> run = RunOnUi;
+            if (run != null) { run(action); return; }
+            action();
+        }
+
+        private static string CleanDetail(TempCleanSummary c, ProfileDef def)
+        {
+            string unit = def.TempAgeHours == 1 ? " hour." : " hours.";
+            return c.FreedBytes > 0
+                ? "Removed " + c.Removed + (c.Removed == 1 ? " file" : " files") + " and freed " + PerformanceCenter.FormatSize(c.FreedBytes) + (c.Skipped > 0 ? ". " + c.Skipped + " files in use were skipped." : ".")
+                : "No temp files were older than " + def.TempAgeHours + unit;
+        }
+
+        /// <summary>Runs the pre-launch temp clean on a worker thread so parking and launching never wait for it.</summary>
+        private void QueuePreLaunchClean(ProfileDef def)
+        {
+            if (def == null || !def.AutoCleanBeforePlay) return;
+            int age = def.TempAgeHours;
+            _perf.CleanTempInBackground(age, 3500, delegate(TempCleanSummary c)
+            {
+                PostToUi(delegate
+                {
+                    try
+                    {
+                        string detail = c.FreedBytes > 0
+                            ? "Removed " + c.Removed + (c.Removed == 1 ? " file" : " files") + " and freed " + PerformanceCenter.FormatSize(c.FreedBytes) + " before play."
+                            : "No temp files were older than " + age + (age == 1 ? " hour" : " hours") + " before play.";
+                        AddEvent("clean", "Cleaned temp files before play", detail, c.FreedBytes > 0 ? "good" : "info");
+                    }
+                    catch { }
+                });
+            });
+        }
+
+        /// <summary>Raises the game priority on a worker thread; launching does not wait for the game process to appear.</summary>
+        private void QueueBoostGame(GameInfo game)
+        {
+            if (game == null) return;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { PerformanceCenter.BoostGameProcess(game); } catch { }
+            });
         }
 
         // ============================================================== Snapshot
@@ -168,7 +318,6 @@ namespace Headroom
         private JObj BuildSnapshotJson(EngineScan scan, SecurityAudit audit)
         {
             JObj root = new JObj();
-            root.Set("version", Version);
             root.Set("timestamp", ProcessEngine.NowMs());
 
             long total = (long)scan.TotalBytes;
@@ -255,6 +404,11 @@ namespace Headroom
 
             // Settings.
             root.Set("settings", SettingsJson(scan));
+
+            // Optimization profile and detected performance hardware.
+            ProfileDef profile = Profiles.Get(_store.Config.ActiveProfile);
+            root.Set("profile", PerformanceCenter.ProfileToJson(profile));
+            root.Set("performance", PerformanceToJson(scan, profile));
 
             // Activity and file history.
             List<object> activity = new List<object>();
@@ -344,10 +498,27 @@ namespace Headroom
                     ignored.Add(new JObj().Set("name", n).Set("label", label));
                 }
             }
+            ProfileDef profile = Profiles.Get(_store.Config.ActiveProfile);
             return new JObj()
                 .Set("freeGoalMode", mode).Set("goalBytes", scan.GoalBytes).Set("hideToTray", _store.Config.HideToTray)
+                .Set("overlayEnabled", _store.Config.OverlayEnabled)
                 .Set("ignoredApps", ignored).Set("hasKey", _scanner.HasApiKey()).Set("keyHint", _scanner.KeyHint())
+                .Set("profileId", profile.Id).Set("profileName", profile.Name).Set("profileGoalPercent", profile.GoalPercent)
+                .Set("xvirusEnabled", _store.Config.XvirusEnabled).Set("xvirusInstalled", _scanner.Xvirus.IsInstalled())
+                .Set("xvirusSizeBytes", _scanner.Xvirus.SizeOnDisk()).Set("xvirusVersion", XvirusEngine.EngineVersion)
                 .Set("dataDir", _store.DataDir);
+        }
+
+        private JObj PerformanceToJson(EngineScan scan, ProfileDef profile)
+        {
+            List<object> profiles = new List<object>();
+            foreach (ProfileDef def in Profiles.All) profiles.Add(PerformanceCenter.ProfileToJson(def));
+            return new JObj()
+                .Set("hardware", _perf.HardwareToJson())
+                .Set("gpuPref", PerformanceCenter.GpuPrefToJson(scan.SelectedGame))
+                .Set("gameMode", new JObj().Set("on", GameModeStore.IsOn()))
+                .Set("profiles", profiles)
+                .Set("activeProfile", profile.Id);
         }
 
         private static string CleanLabel(string image)
@@ -655,8 +826,10 @@ namespace Headroom
                 }
                 string launchError = "";
                 bool launched = false;
+                ProfileDef profile = Profiles.Get(_store.Config.ActiveProfile);
                 if (launch)
                 {
+                    _perf.ApplyProfile(profile, game);
                     string err;
                     string started = GameLibrary.Launch(game, out err);
                     launchError = err ?? "";
@@ -664,6 +837,8 @@ namespace Headroom
                     {
                         session.LaunchRequestedAtMs = ProcessEngine.NowMs();
                         launched = true;
+                        QueuePreLaunchClean(profile);
+                        if (profile.BoostGame) QueueBoostGame(game);
                     }
                     else if (launchError == "")
                     {
@@ -684,6 +859,7 @@ namespace Headroom
                 JObj sj = SessionToJson(session, scan);
                 return new JObj().Set("session", sj).Set("parkedCount", outcome.ParkedApps).Set("parkedProcesses", outcome.ParkedProcesses)
                     .Set("freedBytes", outcome.FreedBytes).Set("launchError", launchError).Set("launched", launched)
+                    .Set("cleanedBytes", 0).Set("profileName", profile.Name)
                     .Set("failed", outcome.Failed);
             }
         }
@@ -727,11 +903,15 @@ namespace Headroom
                 string id = string.IsNullOrEmpty(gameId) ? session.GameId : gameId;
                 GameInfo game = _library.Find(id);
                 if (game == null) throw new ApiException("no_game", "Choose a game first.");
+                ProfileDef profile = Profiles.Get(_store.Config.ActiveProfile);
+                _perf.ApplyProfile(profile, game);
                 string err = "";
                 GameLibrary.Launch(game, out err);
                 bool launched = err == "";
                 if (launched)
                 {
+                    QueuePreLaunchClean(profile);
+                    if (profile.BoostGame) QueueBoostGame(game);
                     session.GameId = game.Id; session.GameName = game.Name; session.GameSource = game.Source;
                     session.LaunchRequestedAtMs = ProcessEngine.NowMs();
                     _store.Config.SelectedGameId = game.Id;
@@ -739,7 +919,7 @@ namespace Headroom
                     AddEvent("launch", "Started " + game.Name, "Your parked apps will wait until you finish.", "good");
                 }
                 EngineScan scan = _engine.Scan(game.Id, false);
-                return new JObj().Set("launched", launched).Set("launchError", err ?? "").Set("session", SessionToJson(session, scan));
+                return new JObj().Set("launched", launched).Set("launchError", err ?? "").Set("cleanedBytes", 0).Set("session", SessionToJson(session, scan));
             }
         }
 
@@ -1003,6 +1183,16 @@ namespace Headroom
                     bool hide = JsonUtil.Bool(p, "hideToTray", true);
                     if (_store.Config.HideToTray != hide) { _store.Config.HideToTray = hide; changed = true; }
                 }
+                if (p.ContainsKey("xvirusEnabled"))
+                {
+                    bool enabled = JsonUtil.Bool(p, "xvirusEnabled", true);
+                    if (_store.Config.XvirusEnabled != enabled) { _store.Config.XvirusEnabled = enabled; changed = true; }
+                }
+                if (p.ContainsKey("overlayEnabled"))
+                {
+                    bool overlay = JsonUtil.Bool(p, "overlayEnabled", true);
+                    if (_store.Config.OverlayEnabled != overlay) { _store.Config.OverlayEnabled = overlay; changed = true; }
+                }
                 if (changed) _store.Save();
                 return GetSnapshot();
             }
@@ -1024,6 +1214,85 @@ namespace Headroom
             {
                 _scanner.ClearKey();
                 AddEvent("settings", "VirusTotal key removed", "File scans now use only local checks.", "info");
+                return GetSnapshot();
+            }
+        }
+
+        // ============================================================== Profiles and optimization
+
+        private JObj SetProfile(string profileId)
+        {
+            lock (_actionLock)
+            {
+                ProfileDef def = Profiles.Get(profileId);
+                bool changed = !_store.Config.ActiveProfile.Equals(def.Id, StringComparison.OrdinalIgnoreCase);
+                _store.Config.ActiveProfile = def.Id;
+                _store.Save();
+                EngineScan scan = _engine.Scan(SelectedId(), false);
+                _perf.ApplyProfile(def, scan.SelectedGame);
+                if (changed) AddEvent("profile", "Switched to " + def.Name + " profile", def.Tagline, "good");
+                return GetSnapshot();
+            }
+        }
+
+        private JObj OptimizeNow()
+        {
+            lock (_actionLock)
+            {
+                ProfileDef def = Profiles.Get(_store.Config.ActiveProfile);
+                GameInfo syncGame = _library.Find(SelectedId());
+                ProfileApplyResult r = _perf.Optimize(def, syncGame);
+                AddEvent("optimize", "Optimized for " + def.Name, r.Summary, "good");
+                JObj snap = GetSnapshot();
+                return new JObj().Set("summary", PerformanceCenter.ApplyResultToJson(r)).Set("snapshot", snap);
+            }
+        }
+
+        private JObj CleanTempNow()
+        {
+            lock (_actionLock)
+            {
+                ProfileDef def = Profiles.Get(_store.Config.ActiveProfile);
+                TempCleanSummary c = _perf.CleanTemp(def.TempAgeHours, 7000);
+                string detail = CleanDetail(c, def);
+                AddEvent("clean", "Cleaned temp files", detail, c.FreedBytes > 0 ? "good" : "info");
+                JObj summary = new JObj().Set("freedBytes", c.FreedBytes).Set("removed", c.Removed).Set("skipped", c.Skipped).Set("ageHours", c.AgeHours).Set("detail", detail);
+                return new JObj().Set("summary", summary).Set("snapshot", GetSnapshot());
+            }
+        }
+
+        private JObj TempScanNow()
+        {
+            ProfileDef def = Profiles.Get(_store.Config.ActiveProfile);
+            TempScanResult scan = _perf.ScanTemp(def.TempAgeHours, true);
+            return PerformanceCenter.TempScanToJson(scan);
+        }
+
+        private JObj SetGpuPref(bool high)
+        {
+            lock (_actionLock)
+            {
+                EngineScan scan = _engine.Scan(SelectedId(), false);
+                GameInfo game = scan.SelectedGame;
+                if (game == null) throw new ApiException("no_game", "Choose a game first.");
+                if (PerformanceCenter.GameExePaths(game).Count == 0)
+                    throw new ApiException("no_exe", "This game starts from a launcher link, so Windows cannot pin it to a GPU here.");
+                bool ok = PerformanceCenter.SetGameGpuPreference(game, high ? "high" : "default");
+                if (!ok) throw new ApiException("gpu_pref_failed", "Windows did not accept the graphics preference.");
+                HardwareInfo hw = _perf.Hardware;
+                string gpuName = string.IsNullOrEmpty(hw.GameGpuName) ? "the high-performance GPU" : hw.GameGpuName;
+                AddEvent("gpu", high ? game.Name + " uses " + gpuName : game.Name + " uses the Windows default GPU",
+                    high ? "Saved in Windows Graphics Settings for this app." : "Removed the high-performance preference for this app.", "good");
+                return GetSnapshot();
+            }
+        }
+
+        private JObj RemoveXvirusEngine()
+        {
+            lock (_actionLock)
+            {
+                _scanner.Xvirus.Remove();
+                AddEvent("settings", "Xvirus engine removed", "The engine files were deleted from your Headroom data folder. The next scan downloads them again.", "info");
                 return GetSnapshot();
             }
         }

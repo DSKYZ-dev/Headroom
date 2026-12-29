@@ -211,7 +211,7 @@
     document.getElementById('pulse-uptime').textContent = fmt.uptime(sys.uptimeSeconds);
   }
 
-  var EVENT_ICONS = { scan: 'scan', park: 'pause', restore: 'play', end: 'stop', file: 'shield', game: 'gamepad', launch: 'play', settings: 'settings', info: 'info' };
+  var EVENT_ICONS = { scan: 'scan', park: 'pause', restore: 'play', end: 'stop', file: 'shield', game: 'gamepad', launch: 'play', settings: 'settings', info: 'info', profile: 'zap', optimize: 'zap', clean: 'trash', gpu: 'monitor' };
   HR.eventIcon = function (type) { return EVENT_ICONS[type] || 'activity'; };
 
   function updateReview(snap) {

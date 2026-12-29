@@ -11,7 +11,7 @@
     unknown: ['shield', 'Headroom cannot verify this file'], suspicious: ['alert-triangle', 'This file needs a closer look'],
     malicious: ['shield-alert', 'This file is dangerous']
   };
-  var STEP_NAMES = ['Fingerprint', 'Signature', 'Defender', 'Cloud'];
+  var STEP_NAMES = ['Fingerprint', 'Signature', 'Defender', 'Xvirus', 'Cloud'];
 
   /* ---------- rendering ---------- */
   function idleHtml() {
@@ -23,7 +23,8 @@
       '<div class="check-item"><span class="check-num">01</span><div><strong>Fingerprint</strong><span>SHA-256 hash</span></div></div>' +
       '<div class="check-item"><span class="check-num">02</span><div><strong>Signature</strong><span>Publisher and file type</span></div></div>' +
       '<div class="check-item"><span class="check-num">03</span><div><strong>Windows Defender</strong><span>Local antivirus scan</span></div></div>' +
-      '<div class="check-item"><span class="check-num">04</span><div><strong>VirusTotal</strong><span>Cloud reputation</span></div></div>' +
+      '<div class="check-item"><span class="check-num">04</span><div><strong>Xvirus</strong><span>Runs only when you scan</span></div></div>' +
+      '<div class="check-item"><span class="check-num">05</span><div><strong>VirusTotal</strong><span>Cloud reputation</span></div></div>' +
       '</div></div>';
   }
 
@@ -88,14 +89,20 @@
   }
 
   function signalsHtml(r) {
-    var sg = r.signature, df = r.defender, cl = r.cloud;
+    var sg = r.signature, df = r.defender, cl = r.cloud, xv = r.xvirus || { status: 'disabled' };
     var sigCls = sg.valid ? 'badge good' : (sg.invalid ? 'badge bad' : (sg.state === 'unknown' ? 'badge neutral' : 'badge warn'));
     var defCls = df.status === 'clean' ? 'badge good' : (df.status === 'threat' ? 'badge bad' : 'badge neutral');
+    var xvCls = xv.status === 'clean' ? 'badge good' : (xv.status === 'threat' ? 'badge bad' : (xv.status === 'disabled' ? 'badge neutral' : 'badge warn'));
+    var xvTitle = xv.status === 'clean' ? 'No threats found' : (xv.status === 'threat' ? (xv.name || 'Threat found') : (xv.status === 'disabled' ? 'Xvirus is off' : 'Xvirus did not run'));
+    var xvText = xv.message || 'Xvirus runs only while you scan a file. It never runs in the background.';
     var html = '<div class="signal-grid">' + cloudCard(cl, r) +
       '<div class="signal-card"><div class="signal-head">' + icon('shield') + '<span>Windows Defender</span><span class="' + defCls + '">' + esc(df.label) + '</span></div>' +
       '<div class="signal-title">' + esc(df.status === 'clean' ? 'No threats found' : (df.status === 'threat' ? (df.threatName || 'Threat found') : 'Local antivirus check not available')) + '</div>' +
       '<p class="signal-text">' + esc(df.message || '') + '</p></div>' +
-      '<div class="signal-card"><div class="signal-head">' + icon('file') + '<span>Digital signature</span><span class="' + sigCls + '">' + esc(sg.label) + '</span></div>' +
+      '<div class="signal-card"><div class="signal-head">' + icon('scan') + '<span>Xvirus</span><span class="' + xvCls + '">' + esc(xv.label || 'Not available') + '</span></div>' +
+      '<div class="signal-title">' + esc(xvTitle) + '</div>' +
+      '<p class="signal-text">' + esc(xvText) + '</p></div>' +
+      '<div class="signal-card span2"><div class="signal-head">' + icon('file') + '<span>Digital signature</span><span class="' + sigCls + '">' + esc(sg.label) + '</span></div>' +
       '<div class="signal-title">' + esc(sg.valid ? (sg.signer || 'Verified publisher') : (sg.invalid ? 'Signature is not valid' : 'No verified publisher')) + '</div>' +
       '<p class="signal-text">' + esc(sg.valid ? 'Windows verified the digital signature' + (sg.company ? ' for ' + sg.company : '') + (sg.fileVersion ? '. File version ' + sg.fileVersion + '.' : '.') : (sg.invalid ? 'The file may have been changed after it was signed.' : 'Headroom cannot confirm who made this file. Unsigned files are common, but they need extra care.')) + '</p></div>' +
       '<div class="signal-card span2"><div class="signal-head">' + icon('hash') + '<span>SHA-256 fingerprint</span></div>' +

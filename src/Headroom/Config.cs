@@ -74,6 +74,11 @@ namespace Headroom
         public string VtKeyEncrypted = "";
         public string FreeGoalMode = "auto";
         public bool HideToTray = true;
+        public string ActiveProfile = "standard";
+        public bool XvirusEnabled = true;
+        public bool OverlayEnabled = true;
+        public List<string> ProfileGpuPrefPaths = new List<string>();
+        public bool ProfileGameModeChanged = false;
         public List<string> IgnoredApps = new List<string>();
         public List<CustomGameConfig> CustomGames = new List<CustomGameConfig>();
         public string SelectedGameId = "";
@@ -138,7 +143,9 @@ namespace Headroom
             if (Config.CustomGames == null) Config.CustomGames = new List<CustomGameConfig>();
             if (Config.ScanHistory == null) Config.ScanHistory = new List<ScanHistoryEntry>();
             if (Config.Activity == null) Config.Activity = new List<ActivityEvent>();
+            if (Config.ProfileGpuPrefPaths == null) Config.ProfileGpuPrefPaths = new List<string>();
             if (string.IsNullOrEmpty(Config.FreeGoalMode)) Config.FreeGoalMode = "auto";
+            Config.ActiveProfile = Profiles.Normalize(Config.ActiveProfile);
             if (Config.Session != null && Config.Session.Parked == null) Config.Session.Parked = new List<ParkedAppState>();
         }
 

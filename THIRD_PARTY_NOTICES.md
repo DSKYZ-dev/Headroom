@@ -1,16 +1,17 @@
 # Third-party notices
 
-Headroom 1.0.0 is licensed under the MIT License (see [LICENSE](LICENSE)).
+Headroom is licensed under the MIT License (see [LICENSE](LICENSE)).
 Copyright (c) 2026 DAFE Productions.
 
-This file collects the licenses and notices for third-party components that are included in Headroom source or build output. It does not cover the projects listed under "Evaluated references", because no code from them is bundled.
+This file collects the licenses and notices for third-party components that are included in Headroom source or build output, plus components that Headroom downloads on demand. It does not cover the projects listed under "Evaluated references", because no code from them is bundled.
 
 ## Contents
 
 1. [Microsoft Edge WebView2 SDK 1.0.4443.33](#microsoft-edge-webview2-sdk-10444333)
 2. [Manrope font](#manrope-font)
 3. [JetBrains Mono font](#jetbrains-mono-font)
-4. [Evaluated references — not bundled](#evaluated-references--not-bundled)
+4. [Xvirus — downloaded on demand](#xvirus--downloaded-on-demand)
+5. [Evaluated references — not bundled](#evaluated-references--not-bundled)
 
 ---
 
@@ -356,18 +357,55 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ---
 
+## Xvirus — downloaded on demand
+
+- **Author:** Dani Santos
+- **Project:** https://github.com/danisss9/Xvirus
+- **License:** MIT License, Copyright (c) 2026 Dani Santos
+- **Not bundled:** No Xvirus code, binaries, signatures, or models are included in this repository or in build output. The license text ships in `vendor/xvirus/LICENSE.txt` and is copied to `dist/licenses/Xvirus-LICENSE.txt`.
+- **How it is used:** Only when you start a file scan in the File Scanner and the Xvirus engine is enabled. On the first scan, Headroom downloads the official self-contained Xvirus CLI release (`XvirusCLI-Windows.zip`, version `XvirusSDK_5.3.0`) from the project's GitHub Releases page, verifies its SHA-256 digest (`a728e8c96a180ed400f2a36c6febdd47b1e4e2cc35717bd24186e60e50057799`), extracts it to `%LOCALAPPDATA%\Headroom\xvirus`, and runs the engine's own signature update. Later scans use the files already on disk.
+- **Runtime network use:** The download contacts GitHub (`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`). The engine's signature update contacts Xvirus's update host (`cloud.xvirus.net`). Headroom writes `settings.json` with `EnableCloudScan: false` so file contents are not sent to Xvirus cloud scanning. You can disable the engine or remove its files in Settings at any time.
+- **Trademarks:** Xvirus is a project and name of its author. Headroom is not affiliated with or endorsed by Xvirus.
+
+### Xvirus MIT license (`vendor/xvirus/LICENSE.txt`)
+
+```text
+MIT License
+
+Copyright (c) 2026 Dani Santos
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
 ## Evaluated references — not bundled
 
-The following open-source projects were reviewed while designing the File Scanner. **No source code, binaries, signatures, definitions, models, or other assets from these projects are included in Headroom 1.0.0, in this repository, or in build output.**
+The following open-source projects were reviewed while designing the File Scanner. **No source code, binaries, signatures, definitions, models, or other assets from these projects are included in Headroom, in this repository, or in build output.**
 
 | Project | License | Status |
 | --- | --- | --- |
-| [Xvirus](https://github.com/danisss9/Xvirus) | MIT | Evaluated as a possible future .NET scanning engine; not bundled. |
 | [ClamAV](https://github.com/Cisco-Talos/clamav) | GNU General Public License v2.0 | Evaluated as a proven second-opinion engine; not bundled. |
 | [Rempart](https://github.com/Mitras310/Rempart) | GNU General Public License v3.0 | Evaluated as a reference for real-time behavior monitoring; not bundled. |
 | [Sentinel](https://github.com/psihijatrija/Sentinel) | MIT | Evaluated as a learning reference for ETW behavior rules; not bundled. |
 
-See `docs/CREDITS.md` in the source repository for details. Windows Defender remains Headroom's local scanning engine. VirusTotal is an optional third-party service governed by its own terms; Headroom bundles no VirusTotal code or data.
+See `docs/CREDITS.md` in the source repository for details. Windows Defender remains Headroom's built-in local scanning engine, with Xvirus as the optional on-demand second engine. VirusTotal is an optional third-party service governed by its own terms; Headroom bundles no VirusTotal code or data.
 
 Game names, logos, and cover art shown in Headroom or in screenshots belong to their respective owners and are read from locally installed games.
 
@@ -380,6 +418,7 @@ When you redistribute Headroom or a build of it, keep these files together with 
 - `LICENSE` (Headroom, MIT)
 - `THIRD_PARTY_NOTICES.md` (this file)
 - `licenses/WebView2-LICENSE.txt` and `licenses/WebView2-NOTICE.txt` (created by `build.cmd` in `dist/`)
+- `licenses/Xvirus-LICENSE.txt` (created by `build.cmd` in `dist/`, for the on-demand Xvirus engine)
 - `ui/fonts/OFL-Manrope.txt` and `ui/fonts/OFL-JetBrainsMono.txt` (copied with the interface)
 
 For questions about third-party components, open an issue in this repository or contact DAFE Productions through GitHub.

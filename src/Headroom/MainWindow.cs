@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -20,6 +21,9 @@ namespace Headroom
         private Icon _trayIcon;
         private Icon _windowIcon;
         private ContextMenuStrip _trayMenu;
+        private ToolStripMenuItem _overlayMenuItem;
+        private OverlayForm _overlay;
+        private System.Windows.Forms.Timer _trayTimer;
         private bool _webReady = false;
         private bool _pendingRestoreCommand = false;
 
@@ -48,6 +52,16 @@ namespace Headroom
             _app = new HeadroomApp();
             _app.Emit = PostEvent;
             _app.ExtraHandler = HandleExtra;
+            _app.RunOnUi = delegate(Action action)
+            {
+                try
+                {
+                    if (IsDisposed) return;
+                    if (InvokeRequired) { BeginInvoke(action); return; }
+                    action();
+                }
+                catch { }
+            };
 
             BuildTray();
             Load += OnLoad;
@@ -170,6 +184,202 @@ namespace Headroom
             return null;
         }
 
+        private sealed class TrayColorTable : ProfessionalColorTable
+        {
+            private static readonly Color Bg = Color.FromArgb(15, 20, 23);
+            private static readonly Color Line = Color.FromArgb(27, 36, 41);
+            public override Color ToolStripDropDownBackground { get { return Bg; } }
+            public override Color MenuBorder { get { return Color.FromArgb(48, 61, 68); } }
+            public override Color MenuItemBorder { get { return Color.Transparent; } }
+            public override Color MenuItemSelected { get { return Color.FromArgb(27, 39, 44); } }
+            public override Color MenuItemSelectedGradientBegin { get { return Color.FromArgb(27, 39, 44); } }
+            public override Color MenuItemSelectedGradientEnd { get { return Color.FromArgb(27, 39, 44); } }
+            public override Color MenuItemPressedGradientBegin { get { return Color.FromArgb(34, 48, 54); } }
+            public override Color MenuItemPressedGradientEnd { get { return Color.FromArgb(34, 48, 54); } }
+            public override Color ImageMarginGradientBegin { get { return Bg; } }
+            public override Color ImageMarginGradientMiddle { get { return Bg; } }
+            public override Color ImageMarginGradientEnd { get { return Bg; } }
+            public override Color SeparatorDark { get { return Line; } }
+            public override Color SeparatorLight { get { return Line; } }
+            public override Color ToolStripBorder { get { return Color.FromArgb(48, 61, 68); } }
+        }
+
+        private sealed class TrayMenuRenderer : ToolStripProfessionalRenderer
+        {
+            private static readonly Color Lime = Color.FromArgb(205, 245, 100);
+            private static readonly Color Hover = Color.FromArgb(27, 39, 44);
+            private static readonly Color Pressed = Color.FromArgb(34, 48, 54);
+            private static readonly Color Border = Color.FromArgb(48, 61, 68);
+            private static readonly Color Sep = Color.FromArgb(27, 36, 41);
+
+            public TrayMenuRenderer() : base(new TrayColorTable()) { RoundedEdges = false; }
+
+            public static GraphicsPath RoundRect(Rectangle r, int radius)
+            {
+                GraphicsPath path = new GraphicsPath();
+                int d = radius * 2;
+                if (d > r.Width) d = r.Width;
+                if (d > r.Height) d = r.Height;
+                if (d <= 0) { path.AddRectangle(r); return path; }
+                path.AddArc(r.X, r.Y, d, d, 180, 90);
+                path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+                path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+                path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                return path;
+            }
+
+            protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+            {
+                e.Graphics.Clear(Color.FromArgb(15, 20, 23));
+            }
+
+            protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+            {
+                Rectangle r = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+                using (GraphicsPath path = RoundRect(r, 12))
+                using (Pen pen = new Pen(Border, 1f))
+                {
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    e.Graphics.DrawPath(pen, path);
+                }
+            }
+
+            protected override void OnRenderLabelBackground(ToolStripItemRenderEventArgs e)
+            {
+                // The header label sits directly on the menu background.
+            }
+
+            protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+            {
+                ToolStripMenuItem item = e.Item as ToolStripMenuItem;
+                if (item == null || !item.Enabled) return;
+                Rectangle r = new Rectangle(4, 1, e.Item.Width - 8, e.Item.Height - 2);
+                using (GraphicsPath path = RoundRect(r, 8))
+                {
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    if (item.Pressed)
+                    {
+                        using (SolidBrush b = new SolidBrush(Pressed)) e.Graphics.FillPath(b, path);
+                    }
+                    else if (item.Selected)
+                    {
+                        using (SolidBrush b = new SolidBrush(Hover)) e.Graphics.FillPath(b, path);
+                    }
+                    if (item.Checked)
+                    {
+                        using (SolidBrush lb = new SolidBrush(Lime))
+                            e.Graphics.FillRectangle(lb, 4, 7, 2, e.Item.Height - 14);
+                    }
+                }
+            }
+
+            protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+            {
+                Rectangle r = e.ImageRectangle;
+                if (r.IsEmpty || r.Width < 4) r = new Rectangle(8, (e.Item.Height - 14) / 2, 14, 14);
+                float x = r.Left + r.Width * 0.2f;
+                float y = r.Top + r.Height * 0.52f;
+                float w = r.Width * 0.62f;
+                using (Pen pen = new Pen(Color.FromArgb(205, 245, 100), 2f))
+                {
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    pen.LineJoin = LineJoin.Round;
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    e.Graphics.DrawLines(pen, new PointF[] {
+                        new PointF(x, y),
+                        new PointF(x + w * 0.34f, y + w * 0.34f),
+                        new PointF(x + w, y - w * 0.36f)
+                    });
+                }
+            }
+
+            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+            {
+                int y = e.Item.Height / 2;
+                int w = e.Item.Width;
+                using (Pen pen = new Pen(Sep, 1f))
+                {
+                    e.Graphics.DrawLine(pen, 12, y, Math.Max(12, w - 12), y);
+                }
+            }
+        }
+
+        private void UpdateTrayChecks()
+        {
+            if (_trayMenu == null) return;
+            string active = Profiles.Normalize(_app.Store.Config.ActiveProfile);
+            Color onColor = Color.FromArgb(230, 255, 171);
+            Color offColor = Color.FromArgb(242, 245, 239);
+            foreach (ToolStripItem item in _trayMenu.Items)
+            {
+                ToolStripMenuItem mi = item as ToolStripMenuItem;
+                if (mi == null || mi.Tag == null) continue;
+                bool on = Convert.ToString(mi.Tag) == active;
+                mi.Checked = on;
+                mi.ForeColor = on ? onColor : offColor;
+            }
+        }
+
+        private void ApplyTrayRegion()
+        {
+            try
+            {
+                if (_trayMenu == null || _trayMenu.Width <= 0 || _trayMenu.Height <= 0) return;
+                using (GraphicsPath path = TrayMenuRenderer.RoundRect(new Rectangle(0, 0, _trayMenu.Width, _trayMenu.Height), 12))
+                {
+                    Region old = _trayMenu.Region;
+                    _trayMenu.Region = new Region(path);
+                    if (old != null) old.Dispose();
+                }
+            }
+            catch { }
+        }
+
+        private void UpdateTrayText()
+        {
+            if (_tray == null) return;
+            try
+            {
+                ulong total, avail; int load;
+                SignatureInspector.ReadSystemMemory(out total, out avail, out load);
+                ProfileDef def = Profiles.Get(_app.Store.Config.ActiveProfile);
+                string text;
+                if (total == 0)
+                {
+                    text = "Headroom - more RAM for your game";
+                }
+                else
+                {
+                    int pct = (int)Math.Round(avail * 100.0 / total);
+                    if (pct < 0) pct = 0;
+                    if (pct > 100) pct = 100;
+                    string gb = (avail / 1073741824.0).ToString("0.0");
+                    text = "Headroom - " + def.Name + " - " + pct + "% RAM free (" + gb + " GB)";
+                }
+                if (text.Length > 63) text = text.Substring(0, 63);
+                _tray.Text = text;
+            }
+            catch { }
+        }
+
+        private void SetProfileFromTray(string id)
+        {
+            try
+            {
+                Dictionary<string, object> p = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                p["profileId"] = id;
+                _app.Handle("profile.set", p);
+                ProfileDef def = Profiles.Get(id);
+                UpdateTrayChecks();
+                UpdateTrayText();
+                if (_webReady) PostEvent(new JObj().Set("event", "ui.command").Set("data", new JObj().Set("command", "profileChanged").Set("profile", def.Id)));
+                try { _tray.ShowBalloonTip(1800, def.Name + " profile on", def.Tagline, ToolTipIcon.None); } catch { }
+            }
+            catch (Exception ex) { try { _app.Store.Log("Tray profile switch failed: " + ex.Message); } catch { } }
+        }
+
         private void BuildTray()
         {
             _windowIcon = LoadLogoIcon(SystemInformation.IconSize);
@@ -178,15 +388,72 @@ namespace Headroom
             if (_trayIcon == null) _trayIcon = _windowIcon;
             _tray = new NotifyIcon();
             if (_trayIcon != null) _tray.Icon = _trayIcon;
-            _tray.Text = "Headroom by DAFE Productions - more RAM for your game";
+            _tray.Text = "Headroom - more RAM for your game";
             _tray.Visible = true;
+
             _trayMenu = new ContextMenuStrip();
+            _trayMenu.Renderer = new TrayMenuRenderer();
+            _trayMenu.BackColor = Color.FromArgb(15, 20, 23);
+            _trayMenu.ForeColor = Color.FromArgb(242, 245, 239);
+            try { _trayMenu.Font = new Font("Segoe UI", 9f, FontStyle.Regular); } catch { }
+            _trayMenu.ShowImageMargin = false;
+            _trayMenu.ShowCheckMargin = true;
+            _trayMenu.ShowItemToolTips = true;
+            _trayMenu.Padding = new Padding(4, 6, 4, 6);
+            _trayMenu.DropShadowEnabled = true;
+
+            ToolStripLabel header = new ToolStripLabel("OPTIMIZATION PROFILE");
+            header.ForeColor = Color.FromArgb(116, 128, 135);
+            try { header.Font = new Font("Segoe UI", 7.5f, FontStyle.Bold); } catch { }
+            header.Margin = new Padding(10, 4, 0, 4);
+            _trayMenu.Items.Add(header);
+
+            foreach (ProfileDef def in Profiles.All)
+            {
+                ToolStripMenuItem item = new ToolStripMenuItem(def.Name);
+                item.Tag = def.Id;
+                item.ToolTipText = def.Tagline;
+                item.Click += delegate(object s, EventArgs e)
+                {
+                    ToolStripMenuItem mi = s as ToolStripMenuItem;
+                    if (mi != null) SetProfileFromTray(Convert.ToString(mi.Tag));
+                };
+                _trayMenu.Items.Add(item);
+            }
+
+            _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add("Open Headroom", null, delegate { ShowFromTray(false); });
             _trayMenu.Items.Add("Restore parked apps and open", null, delegate { ShowFromTray(true); });
             _trayMenu.Items.Add(new ToolStripSeparator());
+            _overlayMenuItem = new ToolStripMenuItem("In-game overlay");
+            _overlayMenuItem.Checked = _app.Store.Config.OverlayEnabled;
+            _overlayMenuItem.Click += delegate
+            {
+                bool on = !_app.Store.Config.OverlayEnabled;
+                _app.Store.Config.OverlayEnabled = on;
+                _app.Store.Save();
+                if (_overlayMenuItem != null) _overlayMenuItem.Checked = on;
+                RefreshOverlay();
+            };
+            _trayMenu.Items.Add(_overlayMenuItem);
+            _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add("Exit Headroom", null, delegate { Close(); });
+            _trayMenu.Opening += delegate
+            {
+                UpdateTrayChecks();
+                UpdateTrayText();
+                if (_overlayMenuItem != null) _overlayMenuItem.Checked = _app.Store.Config.OverlayEnabled;
+            };
+            _trayMenu.Opened += delegate { ApplyTrayRegion(); };
             _tray.ContextMenuStrip = _trayMenu;
             _tray.DoubleClick += delegate { ShowFromTray(false); };
+
+            UpdateTrayChecks();
+            UpdateTrayText();
+            _trayTimer = new System.Windows.Forms.Timer();
+            _trayTimer.Interval = 4000;
+            _trayTimer.Tick += delegate { UpdateTrayText(); };
+            _trayTimer.Start();
         }
 
         private void HideToTray(bool notify)
@@ -217,6 +484,9 @@ namespace Headroom
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
+            try { if (_overlay != null) { _overlay.Dispose(); _overlay = null; } } catch { }
+            try { if (_trayTimer != null) { _trayTimer.Stop(); _trayTimer.Dispose(); } } catch { }
+            try { if (_trayMenu != null) _trayMenu.Dispose(); } catch { }
             try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
             try { if (_trayIcon != null) _trayIcon.Dispose(); } catch { }
             try { if (_windowIcon != null && !object.ReferenceEquals(_windowIcon, _trayIcon)) _windowIcon.Dispose(); } catch { }
@@ -245,8 +515,13 @@ namespace Headroom
                 id = JsonUtil.Str(req, "id", "");
                 string method = JsonUtil.Str(req, "method", "");
                 Dictionary<string, object> p = JsonUtil.Dict(req.ContainsKey("params") ? req["params"] : null);
+                if (_app.TryHandleAsync(method, p,
+                    delegate(JObj asyncResult) { RespondAsync(id, true, asyncResult, null); },
+                    delegate(ApiException asyncError) { RespondAsync(id, false, null, new JObj().Set("code", asyncError.Code).Set("message", asyncError.Message)); }))
+                    return;
                 JObj result = _app.Handle(method, p);
                 Respond(id, true, result, null);
+                if (method.StartsWith("session.", StringComparison.Ordinal) || method == "settings.update") RefreshOverlay();
             }
             catch (ApiException ex)
             {
@@ -266,6 +541,36 @@ namespace Headroom
                 JObj resp = new JObj().Set("id", id).Set("ok", ok).Set("result", result).Set("error", error);
                 if (_web != null && _web.CoreWebView2 != null)
                     _web.CoreWebView2.PostWebMessageAsJson(JsonUtil.Serialize(resp));
+            }
+            catch { }
+        }
+
+        /// <summary>Replies to a request from any thread. WebView2 calls must run on the window thread.</summary>
+        private void RespondAsync(string id, bool ok, JObj result, JObj error)
+        {
+            try
+            {
+                if (IsDisposed) return;
+                if (InvokeRequired) { BeginInvoke(new Action(delegate { RespondAsync(id, ok, result, error); })); return; }
+                Respond(id, ok, result, error);
+            }
+            catch { }
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            // Start the overlay check at launch too, so a saved session that is still playing gets its panel after a restart.
+            RefreshOverlay();
+        }
+
+        /// <summary>Asks the in-game overlay to re-check the session (it shows itself once the game process is running).</summary>
+        private void RefreshOverlay()
+        {
+            try
+            {
+                if (_overlay == null || _overlay.IsDisposed) _overlay = new OverlayForm(_app);
+                _overlay.RefreshSession();
             }
             catch { }
         }

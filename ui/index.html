@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="css/drawer.css">
   <link rel="stylesheet" href="css/scanner.css">
   <link rel="stylesheet" href="css/games.css">
+  <link rel="stylesheet" href="css/performance.css">
   <link rel="stylesheet" href="css/modals.css">
 </head>
 <body>
@@ -86,7 +87,6 @@
         <svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#CDF564"/><path d="M8 15.6 14 9.5l6 6.1" fill="none" stroke="#0D1306" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 21h12" fill="none" stroke="#0D1306" stroke-width="3" stroke-linecap="round"/></svg>
       </span>
       <span class="brand-name">Headroom</span>
-      <span class="brand-tag">v1.0</span>
     </div>
     <div class="title-drag" id="title-drag" title="Drag to move"></div>
     <div class="title-right">
@@ -107,6 +107,7 @@
         <div class="nav-label">Workspace</div>
         <button class="nav-item active" type="button" data-page="overview"><svg class="ic"><use href="#i-overview"></use></svg><span>Overview</span></button>
         <button class="nav-item" type="button" data-page="processes"><svg class="ic"><use href="#i-processes"></use></svg><span>Processes</span><span class="nav-badge warn" id="nav-proc-badge" hidden>0</span></button>
+        <button class="nav-item" type="button" data-page="performance"><svg class="ic"><use href="#i-zap"></use></svg><span>Performance</span></button>
         <button class="nav-item" type="button" data-page="startup" title="Startup &amp; security"><svg class="ic"><use href="#i-power"></use></svg><span>Startup</span><span class="nav-badge warn" id="nav-startup-badge" hidden>0</span></button>
         <button class="nav-item" type="button" data-page="scanner"><svg class="ic"><use href="#i-shield"></use></svg><span>File Scanner</span></button>
         <button class="nav-item" type="button" data-page="games"><svg class="ic"><use href="#i-gamepad"></use></svg><span>Games</span><span class="nav-count" id="nav-games-count" hidden>0</span></button>
@@ -126,7 +127,7 @@
       </div>
 
       <button class="nav-item nav-settings" type="button" id="nav-settings"><svg class="ic"><use href="#i-settings"></use></svg><span>Settings</span></button>
-      <div class="rail-version">Headroom 1.0.0 <span>·</span> No telemetry</div>
+      <div class="rail-version">Private <span>·</span> Your data stays on this PC</div>
     </aside>
 
     <!-- Main -->
@@ -280,6 +281,30 @@
         </div>
       </section>
 
+      <!-- ============================== PERFORMANCE ============================== -->
+      <section class="page" id="page-performance" data-page="performance">
+        <div class="page-header">
+          <div>
+            <h1>Performance</h1>
+            <p class="page-sub">Pick a profile. Headroom tunes memory, graphics, and temp files for what you are doing now.</p>
+          </div>
+          <div class="header-actions">
+            <span class="host-chip" id="perf-profile-chip"><svg class="ic"><use href="#i-zap"></use></svg><span id="perf-profile-chip-text">Standard profile</span></span>
+            <button class="btn btn-primary" type="button" id="btn-optimize"><svg class="ic"><use href="#i-zap"></use></svg>Optimize now</button>
+          </div>
+        </div>
+        <div class="profile-grid" id="profile-grid"></div>
+        <div class="perf-grid">
+          <div class="card hw-card" id="hw-card"></div>
+          <div class="card gpu-card" id="gpu-card"></div>
+          <div class="card temp-card" id="temp-card"></div>
+        </div>
+        <div class="overview-foot perf-foot">
+          <span><svg class="ic"><use href="#i-info"></use></svg>Two different graphics cards cannot be merged into one. Windows sends games to the faster card when their GPU preference is High performance.</span>
+          <span><svg class="ic"><use href="#i-lock"></use></svg>Profiles change Headroom settings and standard Windows per-app preferences only.</span>
+        </div>
+      </section>
+
       <!-- ============================== STARTUP & SECURITY ============================== -->
       <section class="page" id="page-startup" data-page="startup">
         <div class="page-header">
@@ -317,7 +342,7 @@
         <div class="page-header">
           <div>
             <h1>File Scanner</h1>
-            <p class="page-sub">Check a file before you trust it. Headroom looks at its signature, Windows Defender, and VirusTotal.</p>
+            <p class="page-sub">Check a file before you trust it. Headroom looks at its signature, Windows Defender, Xvirus, and VirusTotal.</p>
           </div>
           <div class="header-actions">
             <span class="host-chip" id="scanner-key-chip"><svg class="ic"><use href="#i-cloud"></use></svg><span id="scanner-key-text">Cloud checks off</span></span>
@@ -330,8 +355,8 @@
             <div class="card side-card">
               <div class="eyebrow"><svg class="ic"><use href="#i-layers"></use></svg>How verdicts work</div>
               <div class="verdict-legend">
-                <div><span class="vd good"></span><div><strong>Clean</strong><p>Security engines found no threats in this file.</p></div></div>
-                <div><span class="vd lime"></span><div><strong>Looks safe</strong><p>Valid signature and Windows Defender found no threats. No cloud check yet.</p></div></div>
+                <div><span class="vd good"></span><div><strong>Clean</strong><p>Windows Defender, Xvirus, and cloud engines found no threats in this file.</p></div></div>
+                <div><span class="vd lime"></span><div><strong>Looks safe</strong><p>Valid signature, and Windows Defender and Xvirus found no threats. No cloud check yet.</p></div></div>
                 <div><span class="vd neutral"></span><div><strong>Unverified</strong><p>Not enough checks to say it is safe. Get a second opinion.</p></div></div>
                 <div><span class="vd warn"></span><div><strong>Suspicious</strong><p>Some traits or engines raised a flag. Review before opening.</p></div></div>
                 <div><span class="vd bad"></span><div><strong>Malicious</strong><p>Windows Defender or several security engines flagged it. Do not open it.</p></div></div>
@@ -412,6 +437,7 @@
 
 <script src="js/core.js"></script>
 <script src="js/overview.js"></script>
+<script src="js/performance.js"></script>
 <script src="js/processes.js"></script>
 <script src="js/startup.js"></script>
 <script src="js/drawer.js"></script>

@@ -58,6 +58,7 @@ namespace Headroom
         public List<JObj> Notices = new List<JObj>();
         public int StaticScore = 0;
         public DefenderResult Defender = new DefenderResult();
+        public XvirusResult Xvirus = new XvirusResult();
         public VtResult Vt = new VtResult();
         public bool HasKey = false;
         public JObj Result;
@@ -68,6 +69,7 @@ namespace Headroom
         public Action<JObj> Emit;
 
         private readonly ConfigStore _store;
+        private readonly XvirusEngine _xvirus;
         private readonly Dictionary<string, ScanContext> _contexts = new Dictionary<string, ScanContext>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _pendingUploads = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // sha -> analysis id
         private readonly object _ctxLock = new object();
@@ -80,14 +82,17 @@ namespace Headroom
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { } // TLS 1.2
             HttpClient c = new HttpClient();
             c.Timeout = Timeout.InfiniteTimeSpan;
-            c.DefaultRequestHeaders.UserAgent.ParseAdd("Headroom/1.0");
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("Headroom");
             return c;
         }
 
         public FileScanner(ConfigStore store)
         {
             _store = store;
+            _xvirus = new XvirusEngine(store);
         }
+
+        public XvirusEngine Xvirus { get { return _xvirus; } }
 
         // ------------------------------------------------------------------ API key
 
@@ -195,7 +200,7 @@ namespace Headroom
             try
             {
                 emit(new JObj().Set("event", "file.scan").Set("data", new JObj()
-                    .Set("scanId", scanId).Set("status", "done").Set("stage", "done").Set("stepIndex", 4)
+                    .Set("scanId", scanId).Set("status", "done").Set("stage", "done").Set("stepIndex", 5)
                     .Set("progress", 100).Set("message", "Scan complete.").Set("result", result)));
             }
             catch { }
@@ -224,34 +229,43 @@ namespace Headroom
             ctx.CreatedMs = ToMs(fi.CreationTimeUtc);
 
             EmitProgress(scanId, "running", 0, 5, "Reading file details...");
-            EmitProgress(scanId, "running", 0, 12, "Making a SHA-256 fingerprint...");
+            EmitProgress(scanId, "running", 0, 10, "Making a SHA-256 fingerprint...");
             ctx.Sha256 = ComputeSha256(path);
 
-            EmitProgress(scanId, "running", 1, 32, "Checking the digital signature and file type...");
+            EmitProgress(scanId, "running", 1, 26, "Checking the digital signature and file type...");
             ctx.Sig = SignatureInspector.Quick(path);
             SignatureInspector.EnsureDeep(ctx.Sig, path, true);
             AnalyzeStatic(ctx);
 
-            EmitProgress(scanId, "running", 2, 50, "Scanning with Windows Defender...");
+            EmitProgress(scanId, "running", 2, 44, "Scanning with Windows Defender...");
             ctx.Defender = RunDefender(path);
 
-            EmitProgress(scanId, "running", 3, 76, "Checking VirusTotal reputation...");
+            EmitProgress(scanId, "running", 3, 64, "Checking with Xvirus...");
+            ctx.Xvirus = _xvirus.Scan(path, delegate(int pct, string message)
+            {
+                int stepProgress = 64 + Math.Max(0, Math.Min(100, pct)) * 20 / 100;
+                EmitProgress(scanId, "running", 3, stepProgress, message);
+            });
+            if (ctx.Xvirus.Status == "disabled") EmitProgress(scanId, "running", 3, 84, "Xvirus is off in Settings. Skipped.");
+            else if (ctx.Xvirus.Status == "unavailable") EmitProgress(scanId, "running", 3, 84, "Xvirus is not available for this scan.");
+
+            EmitProgress(scanId, "running", 4, 86, "Checking VirusTotal reputation...");
             string key = GetApiKey();
             ctx.HasKey = !string.IsNullOrEmpty(key);
             if (ctx.HasKey)
             {
                 ctx.Vt = VtLookup(ctx.Sha256, key, true);
-                EmitProgress(scanId, "running", 3, 92, ctx.Vt.Status == "checked" ? "VirusTotal report received." : ctx.Vt.Message);
+                EmitProgress(scanId, "running", 4, 93, ctx.Vt.Status == "checked" ? "VirusTotal report received." : ctx.Vt.Message);
             }
             else
             {
                 ctx.Vt = new VtResult();
                 ctx.Vt.Status = "no_key";
                 ctx.Vt.Message = "No VirusTotal API key. Add one in Settings for cloud checks.";
-                EmitProgress(scanId, "running", 3, 90, "Cloud check skipped: no VirusTotal API key.");
+                EmitProgress(scanId, "running", 4, 92, "Cloud check skipped: no VirusTotal API key.");
             }
 
-            EmitProgress(scanId, "running", 4, 96, "Building the verdict...");
+            EmitProgress(scanId, "running", 4, 97, "Building the verdict...");
             ctx.Result = BuildResult(ctx);
             lock (_ctxLock)
             {
@@ -959,11 +973,15 @@ namespace Headroom
             bool vtChecked = ctx.Vt.Status == "checked";
             bool vtFlag = vtChecked && (ctx.Vt.Malicious >= 1 || ctx.Vt.Suspicious >= 1);
             bool defThreat = ctx.Defender.Status == "threat";
+            bool defClean = ctx.Defender.Status == "clean";
+            bool xvThreat = ctx.Xvirus.Status == "threat";
+            bool xvHard = xvThreat && !ctx.Xvirus.SuspiciousOnly;
+            bool xvClean = ctx.Xvirus.Status == "clean";
             string verdict;
-            if (defThreat || (vtChecked && ctx.Vt.Malicious >= 3)) verdict = "malicious";
-            else if (vtFlag || ctx.StaticScore >= 35) verdict = "suspicious";
+            if (defThreat || xvHard || (vtChecked && ctx.Vt.Malicious >= 3)) verdict = "malicious";
+            else if (vtFlag || ctx.StaticScore >= 35 || xvThreat) verdict = "suspicious";
             else if (vtChecked) verdict = "clean";
-            else if (ctx.Defender.Status == "clean" && ctx.Sig.TrustVerified && ctx.StaticScore < 20) verdict = "likely_clean";
+            else if (defClean && ctx.Sig.TrustVerified && ctx.StaticScore < 20) verdict = "likely_clean";
             else verdict = "unknown";
 
             string verdictLabel, tone, summary, advice, confidence;
@@ -971,14 +989,17 @@ namespace Headroom
             {
                 verdictLabel = "Malicious"; tone = "bad"; confidence = "high";
                 if (defThreat && vtChecked && vtFlag) summary = "Windows Defender and " + (ctx.Vt.Malicious + ctx.Vt.Suspicious) + " VirusTotal engines flagged this file.";
+                else if (defThreat && xvHard) summary = "Windows Defender and Xvirus flagged this file.";
+                else if (xvHard && !defThreat) summary = ctx.Xvirus.Message;
                 else if (defThreat) summary = ctx.Defender.Message;
                 else summary = ctx.Vt.Malicious + " security engines flagged this file as malicious.";
                 advice = "Do not open this file. Remove it or let Windows Security handle it.";
             }
             else if (verdict == "suspicious")
             {
-                verdictLabel = "Suspicious"; tone = "warn"; confidence = vtFlag ? "medium" : "medium";
+                verdictLabel = "Suspicious"; tone = "warn"; confidence = "medium";
                 if (vtFlag) summary = ctx.Vt.Message + " " + (ctx.Vt.Malicious < 3 ? "Most engines did not flag it, but review the details before you open it." : "Do not open it unless you trust the source.");
+                else if (xvThreat) summary = ctx.Xvirus.Message + " Review the details before you open it.";
                 else summary = "Headroom found traits that malware often uses. This is not proof of a virus, but review it before opening.";
                 advice = "Do not open it unless you trust the source. Scan it again or get a second opinion from VirusTotal.";
             }
@@ -986,30 +1007,34 @@ namespace Headroom
             {
                 verdictLabel = "Clean"; tone = "good"; confidence = "high";
                 summary = ctx.Vt.Total > 0 ? ("0 of " + ctx.Vt.Total + " security engines flagged this file.") : "VirusTotal reports no detections for this file.";
-                if (ctx.Defender.Status == "clean") summary += " Windows Defender also found no threats.";
+                if (defClean) summary += " Windows Defender also found no threats.";
+                if (xvClean) summary += " Xvirus also found no threats.";
                 advice = "No action needed. Keep Windows Security up to date.";
             }
             else if (verdict == "likely_clean")
             {
                 verdictLabel = "Looks safe"; tone = "good"; confidence = "medium";
+                string localLine = defClean
+                    ? (xvClean ? "The digital signature is valid. Windows Defender and Xvirus found no threats." : "The digital signature is valid and Windows Defender found no threats.")
+                    : "The digital signature is valid.";
                 if (ctx.Vt.Status == "error")
                 {
-                    summary = "The digital signature is valid and Windows Defender found no threats, but the VirusTotal cloud check failed.";
+                    summary = localLine + " The VirusTotal cloud check failed.";
                     advice = "Check your VirusTotal key in Settings and scan again to get a cloud result.";
                 }
                 else if (ctx.Vt.Status == "not_found")
                 {
-                    summary = "The digital signature is valid and Windows Defender found no threats. VirusTotal has not seen this file before.";
+                    summary = localLine + " VirusTotal has not seen this file before.";
                     advice = "Open it only if you trust where it came from. Upload it for a cloud check if you want a second opinion.";
                 }
                 else if (ctx.Vt.Status == "pending")
                 {
-                    summary = "The digital signature is valid and Windows Defender found no threats. VirusTotal analysis is still pending.";
+                    summary = localLine + " VirusTotal analysis is still pending.";
                     advice = "Open it only if you trust where it came from. Scan it again in a minute for a cloud result.";
                 }
                 else
                 {
-                    summary = "The digital signature is valid and Windows Defender found no threats. For a cloud check, add a VirusTotal key.";
+                    summary = localLine + " For a cloud check, add a VirusTotal key.";
                     advice = "Open it only if you trust where it came from. Add a VirusTotal key for a full cloud check.";
                 }
             }
@@ -1030,6 +1055,7 @@ namespace Headroom
             string sigState = SignatureInspector.TrustState(ctx.Sig);
             string sigLabel = ctx.Sig.TrustVerified ? "Valid signature" : (ctx.Sig.Invalid ? "Invalid signature" : "Not signed");
             string defLabel = ctx.Defender.Status == "clean" ? "No threats found" : (ctx.Defender.Status == "threat" ? "Threat found" : "Not available");
+            string xvLabel = ctx.Xvirus.Status == "clean" ? "No threats found" : (ctx.Xvirus.Status == "threat" ? (string.IsNullOrEmpty(ctx.Xvirus.Name) ? "Threat found" : ctx.Xvirus.Name) : (ctx.Xvirus.Status == "disabled" ? "Off" : "Not available"));
             string cloudLabel;
             if (ctx.Vt.Status == "checked") cloudLabel = (ctx.Vt.Malicious + ctx.Vt.Suspicious) + " of " + ctx.Vt.Total + " engines flagged";
             else if (ctx.Vt.Status == "not_found") cloudLabel = "Not seen before";
@@ -1058,6 +1084,9 @@ namespace Headroom
                     .Set("signer", ctx.Sig.Signer).Set("company", ctx.Sig.Company).Set("fileVersion", ctx.Sig.FileVersion))
                 .Set("defender", new JObj().Set("status", ctx.Defender.Status).Set("label", defLabel)
                     .Set("message", ctx.Defender.Message).Set("threatName", ctx.Defender.ThreatName))
+                .Set("xvirus", new JObj().Set("status", ctx.Xvirus.Status).Set("label", xvLabel)
+                    .Set("name", ctx.Xvirus.Name).Set("score", ctx.Xvirus.Score).Set("suspiciousOnly", ctx.Xvirus.SuspiciousOnly)
+                    .Set("message", ctx.Xvirus.Message).Set("engineVersion", XvirusEngine.EngineVersion))
                 .Set("cloud", cloud)
                 .Set("notices", ctx.Notices)
                 .Set("hasKey", ctx.HasKey);

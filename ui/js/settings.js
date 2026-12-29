@@ -13,7 +13,18 @@
     var s = snap(); if (!s) return '';
     var set = s.settings, totalGb = Math.floor((s.system.totalBytes || 0) / 1073741824);
     var mode = set.freeGoalMode || 'auto';
-    var goals = '<button class="goal-option' + (mode === 'auto' ? ' active' : '') + '" type="button" data-goal="auto">Auto <small>25% of RAM · ' + fmt.short(set.goalBytes) + '</small></button>';
+    var pct = set.profileGoalPercent || 25;
+    var profileList = (s.performance && s.performance.profiles) || [];
+    var activeProfile = null;
+    profileList.forEach(function (p) { if (p.id === set.profileId) activeProfile = p; });
+    var profileButtons = profileList.map(function (p) {
+      return '<button class="goal-option profile-option' + (p.id === set.profileId ? ' active' : '') + '" type="button" data-set-profile="' + esc(p.id) + '">' + icon(p.icon || 'monitor') + esc(p.name) + '</button>';
+    }).join('');
+    var profileBlock = '<div class="set-section"><div class="set-title">' + icon('zap') + 'Optimization profile</div>' +
+      '<p class="set-desc">Each profile tunes the memory goal, app parking, graphics, and temp clean for what you are doing. You can switch profiles here, on the Performance page, or from the tray icon menu.</p>' +
+      '<div class="goal-grid">' + profileButtons + '</div>' +
+      (activeProfile ? '<div class="key-note">' + icon('info') + '<span><strong>' + esc(activeProfile.name) + ':</strong> ' + esc(activeProfile.tagline) + '</span></div>' : '') + '</div>';
+    var goals = '<button class="goal-option' + (mode === 'auto' ? ' active' : '') + '" type="button" data-goal="auto">Auto <small>' + pct + '% of RAM · ' + fmt.short(set.goalBytes) + '</small></button>';
     goalChoices.forEach(function (gb) {
       if (gb > totalGb) return;
       goals += '<button class="goal-option' + (mode === String(gb) ? ' active' : '') + '" type="button" data-goal="' + gb + '">' + gb + ' GB</button>';
@@ -37,21 +48,37 @@
         '<div id="vt-key-error">' + (errorText ? '<div class="form-error">' + icon('alert-circle') + '<span>' + esc(errorText) + '</span></div>' : '') + '</div>';
     }
 
-    return '<div class="set-section"><div class="set-title">' + icon('zap') + 'Memory goal</div>' +
-      '<p class="set-desc">Headroom marks your plan as ready when this much memory is free. Auto keeps about a quarter of your total RAM free. Your goal is currently <strong>' + fmt.bytes(set.goalBytes, 1) + '</strong>.</p>' +
+    var xvBlock;
+    if (set.xvirusInstalled) {
+      xvBlock = '<div class="xvirus-status">' + icon('shield-check') + '<div>Engine ' + esc(set.xvirusVersion || '') + ' installed <code>' + fmt.bytes(set.xvirusSizeBytes || 0, 0) + '</code></div><button class="btn btn-ghost" type="button" data-set-action="xvirus-remove">' + icon('trash') + 'Remove</button></div>';
+    } else {
+      xvBlock = '<div class="xvirus-missing">' + icon('cloud') + '<span>Not downloaded yet. The engine installs on your first scan (about 190 MB) and stays on this PC.</span></div>';
+    }
+
+    return profileBlock +
+      '<div class="set-section"><div class="set-title">' + icon('zap') + 'Memory goal</div>' +
+      '<p class="set-desc">Headroom marks your plan as ready when this much memory is free. Auto keeps the active profile\'s share of RAM free (25% in Standard and Developing, 40% in Gaming). Your goal is currently <strong>' + fmt.bytes(set.goalBytes, 1) + '</strong>.</p>' +
       '<div class="goal-grid">' + goals + '</div></div>' +
       '<div class="set-section"><div class="set-title">' + icon('monitor') + 'After you press Play</div>' +
       '<div class="set-row"><div class="set-row-text"><strong>Hide Headroom to the tray</strong><span>Headroom leaves the screen when your game starts, so it does not take focus. Click the tray icon to bring it back.</span></div>' +
-      '<label class="switch"><input type="checkbox" data-set-toggle="hideToTray"' + (set.hideToTray ? ' checked' : '') + '><span></span></label></div></div>' +
+      '<label class="switch"><input type="checkbox" data-set-toggle="hideToTray"' + (set.hideToTray ? ' checked' : '') + '><span></span></label></div>' +
+      '<div class="set-row" style="margin-top:12px"><div class="set-row-text"><strong>In-game overlay</strong><span>A small panel shows RAM, CPU, and VRAM while your game runs. Mouse clicks pass through it.</span></div>' +
+      '<label class="switch"><input type="checkbox" data-set-toggle="overlayEnabled"' + (set.overlayEnabled ? ' checked' : '') + '><span></span></label></div></div>' +
       '<div class="set-section"><div class="set-title">' + icon('lock') + 'Always keep</div>' +
       '<p class="set-desc">These apps stay open in your plans. Remove one to let Headroom park it again.</p>' + chips + '</div>' +
       '<div class="set-section"><div class="set-title">' + icon('cloud') + 'VirusTotal cloud checks</div>' +
       '<p class="set-desc">Add a free VirusTotal API key to check file fingerprints against many security engines. Fingerprint lookups never upload a file. An upload happens only after you confirm it.</p>' +
       keyBlock + '<div class="key-note">' + icon('lock') + '<span>The key is encrypted for your Windows account and stored only on this PC. ' + (set.hasKey ? '' : '<button class="link-btn" type="button" data-set-action="vt-link">Get a free API key ' + icon('external') + '</button>') + '</span></div></div>' +
+      '<div class="set-section"><div class="set-title">' + icon('scan') + 'Xvirus on-demand engine</div>' +
+      '<p class="set-desc">Xvirus adds a second local opinion when you scan a file. It runs only during a scan you start and never runs in the background. The engine downloads once on your first scan from the official Xvirus release.</p>' +
+      xvBlock +
+      '<div class="set-row" style="margin-top:10px"><div class="set-row-text"><strong>Use Xvirus when I scan a file</strong><span>When off, scans use only the signature, Windows Defender, and VirusTotal.</span></div>' +
+      '<label class="switch"><input type="checkbox" data-set-toggle="xvirusEnabled"' + (set.xvirusEnabled ? ' checked' : '') + '><span></span></label></div>' +
+      '<div class="key-note">' + icon('lock') + '<span>Downloading Xvirus contacts GitHub and cloud.xvirus.net once. Your scanned files stay on this PC. Xvirus is open source under the MIT license.</span></div></div>' +
       '<div class="set-section"><div class="set-title">' + icon('info') + 'About Headroom</div>' +
-      '<p class="set-desc">Headroom frees memory for your games and checks files for threats. It does not collect telemetry, and it never changes game files.</p>' +
+      '<p class="set-desc">Headroom frees memory for your games and checks files for threats. It does not collect usage data, and it never changes game files.</p>' +
       '<div class="about-brand"><img src="assets/dafe-mark.svg" alt="DAFE Productions logo"><div><strong>DAFE Productions</strong><span>Designed and built by DAFE Productions.</span></div></div>' +
-      '<div class="about-grid"><div class="about-cell"><span>VERSION</span><strong>1.0.0 · Windows</strong></div>' +
+      '<div class="about-grid"><div class="about-cell"><span>PLATFORM</span><strong>Windows 10 &amp; 11</strong></div>' +
       '<div class="about-cell"><span>CLOUD CHECKS</span><strong>' + (set.hasKey ? 'On · VirusTotal' : 'Off · local only') + '</strong></div>' +
       '<div class="about-cell"><span>DATA FOLDER</span><strong class="mono" title="' + esc(set.dataDir) + '">' + esc(set.dataDir) + '</strong></div></div></div>';
   }
@@ -87,6 +114,15 @@
 
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-set-close]')) { close(); return; }
+      var prof = e.target.closest('[data-set-profile]');
+      if (prof) {
+        var pid = prof.dataset.setProfile;
+        HR.api('profile.set', { profileId: pid }).then(function (s2) {
+          HR.applySnapshot(s2); errorText = ''; renderBody();
+          HR.toast('Switched to ' + ((s2.profile && s2.profile.name) || pid) + ' profile.', 'good');
+        }).catch(HR.fail);
+        return;
+      }
       var goal = e.target.closest('[data-goal]');
       if (goal) {
         var mode = goal.dataset.goal;
@@ -120,6 +156,18 @@
             HR.toast('VirusTotal key removed. Cloud checks are off.', 'info');
           }).catch(HR.fail);
         });
+      } else if (a === 'xvirus-remove') {
+        var cur = snap();
+        HR.confirm({
+          title: 'Remove the Xvirus engine files?', tone: 'warn', icon: 'trash', confirmLabel: 'Remove engine', cancelLabel: 'Keep engine',
+          bodyHtml: '<p>This deletes the Xvirus engine and its signatures from your Headroom data folder (about ' + fmt.bytes((cur && cur.settings && cur.settings.xvirusSizeBytes) || 0, 0) + '). Your next scan downloads them again.</p>'
+        }).then(function (ok) {
+          if (!ok) return;
+          HR.api('xvirus.remove', {}).then(function (s2) {
+            HR.applySnapshot(s2); renderBody();
+            HR.toast('Xvirus engine removed. It downloads again on your next scan.', 'info');
+          }).catch(HR.fail);
+        });
       } else if (a === 'save-key') {
         var inp = document.getElementById('vt-key'); if (!inp) return;
         var key = inp.value.trim(); lastKey = key;
@@ -133,6 +181,24 @@
       }
     });
     el.addEventListener('change', function (e) {
+      var x = e.target.closest('[data-set-toggle="xvirusEnabled"]');
+      if (x) {
+        var on = x.checked; x.disabled = true;
+        HR.api('settings.update', { xvirusEnabled: on }).then(function (s2) {
+          HR.applySnapshot(s2); renderBody();
+          HR.toast(on ? 'Xvirus will run when you scan a file.' : 'Xvirus is off. Scans use Defender and VirusTotal only.', 'good');
+        }).catch(function (err) { x.checked = !on; x.disabled = false; HR.fail(err); });
+        return;
+      }
+      var ov = e.target.closest('[data-set-toggle="overlayEnabled"]');
+      if (ov) {
+        var oOn = ov.checked; ov.disabled = true;
+        HR.api('settings.update', { overlayEnabled: oOn }).then(function (s2) {
+          HR.applySnapshot(s2); renderBody();
+          HR.toast(oOn ? 'The in-game overlay will show while your game runs.' : 'The in-game overlay is off.', 'good');
+        }).catch(function (err) { ov.checked = !oOn; ov.disabled = false; HR.fail(err); });
+        return;
+      }
       var t = e.target.closest('[data-set-toggle="hideToTray"]'); if (!t) return;
       var hide = t.checked; t.disabled = true;
       HR.api('settings.update', { hideToTray: hide }).then(function (s) {

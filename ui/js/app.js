@@ -4,7 +4,7 @@
   var HR = window.HR, icon = HR.icon;
 
   var inflight = null, pollWarned = false, pollTimer = null, hostHidden = false;
-  var PAGES = ['overview', 'processes', 'startup', 'scanner', 'games'];
+  var PAGES = ['overview', 'processes', 'performance', 'startup', 'scanner', 'games'];
 
   HR.refreshSnapshot = function () {
     if (inflight) return inflight;
@@ -45,6 +45,7 @@
     HR.state.snapshot = snap;
     var first = HR.state.firstLoad;
     HR.updateOverview(snap);
+    if (HR.updatePerformance) HR.updatePerformance(snap);
     if (HR.state.page === 'processes') HR.updateProcesses(snap, false);
     if (HR.updateStartup) HR.updateStartup(snap, false);
     HR.onSnapshotForDrawer(snap);
@@ -68,11 +69,12 @@
       navs[j].classList.toggle('active', on);
       if (on) navs[j].setAttribute('aria-current', 'page'); else navs[j].removeAttribute('aria-current');
     }
-    var titles = { overview: 'Overview', processes: 'Processes', startup: 'Startup & security', scanner: 'File Scanner', games: 'Games' };
+    var titles = { overview: 'Overview', processes: 'Processes', performance: 'Performance', startup: 'Startup & security', scanner: 'File Scanner', games: 'Games' };
     document.title = 'Headroom · ' + titles[page];
     var pg = document.getElementById('page-' + page);
     if (pg) pg.scrollTop = 0;
     if (page === 'processes' && HR.state.snapshot) HR.updateProcesses(HR.state.snapshot, true);
+    if (page === 'performance' && HR.onPerformanceShown) HR.onPerformanceShown();
     if (page === 'startup' && HR.state.snapshot && HR.updateStartup) HR.updateStartup(HR.state.snapshot, true);
   };
 
@@ -80,6 +82,16 @@
     if (!data) return;
     if (data.command === 'hostHidden') { hostHidden = true; return; }
     if (data.command === 'hostShown') { hostHidden = false; poll(); return; }
+    if (data.command === 'profileChanged') {
+      HR.state.tempScan = null;
+      HR.state.tempNote = null;
+      HR.refreshSnapshot().then(function () {
+        var p = HR.state.snapshot && HR.state.snapshot.profile;
+        HR.toast('Switched to ' + (p ? p.name : 'new') + ' profile.', 'good', 2800);
+        if (HR.state.page === 'performance' && HR.loadTempScan) HR.loadTempScan(true);
+      }).catch(function () { });
+      return;
+    }
     if (data.command === 'restoreSession') {
       if (HR.state.snapshot && HR.state.snapshot.session) HR.restoreSession();
       else HR.toast('There are no parked apps to restore.', 'info');
@@ -160,6 +172,7 @@
   function init() {
     HR.bridge.init();
     HR.bindOverview();
+    if (HR.bindPerformance) HR.bindPerformance();
     HR.bindProcesses();
     if (HR.bindStartup) HR.bindStartup();
     HR.bindDrawer();

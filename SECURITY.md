@@ -5,7 +5,8 @@
 | Version | Supported |
 | --- | --- |
 | 1.0.x | Yes |
-| Older or unreleased builds | No |
+| `main` branch (unreleased changes) | Best effort |
+| Older builds | No |
 
 ## Reporting a vulnerability
 

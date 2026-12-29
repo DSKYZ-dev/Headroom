@@ -501,7 +501,7 @@ namespace Headroom
             return false;
         }
 
-        private ProcSample Classify(RawProc r, StaticCache st, GameInfo activeGame, List<GameInfo> games, bool ignored)
+        private ProcSample Classify(RawProc r, StaticCache st, GameInfo activeGame, List<GameInfo> games, bool ignored, ProfileDef profile)
         {
             ProcSample p = new ProcSample();
             p.Pid = r.Pid; p.ParentPid = r.ParentPid; p.Name = r.Name; p.Path = r.Path ?? "";
@@ -622,10 +622,18 @@ namespace Headroom
                 p.Reasons.Add("This is a known optional app: " + optDef.DisplayName + ".");
                 p.Reasons.Add("Publisher verified: " + (string.IsNullOrEmpty(sig.Signer) ? "valid digital signature" : sig.Signer) + ".");
                 p.Reasons.Add("Headroom can park it and reopen it when your session ends.");
+                bool keptByProfile = Profiles.KeepsApp(profile.Id, r.Name);
                 if (ignored)
                 {
                     p.Recommendation = "keep";
                     p.Reason = "You marked " + optDef.DisplayName + " to always keep.";
+                    p.CanPark = false;
+                }
+                else if (keptByProfile)
+                {
+                    p.Recommendation = "keep";
+                    p.Reason = profile.Name + " profile keeps browsers and chat apps open.";
+                    p.Reasons.Add("The " + profile.Name + " profile leaves browsers and chat apps running so your docs and teammates stay close. Switch profiles to park it.");
                     p.CanPark = false;
                 }
                 else
@@ -782,13 +790,14 @@ namespace Headroom
             return Char.ToUpperInvariant(s[0]) + s.Substring(1);
         }
 
-        public static long ComputeGoalBytes(ulong totalBytes, string mode)
+        public static long ComputeGoalBytes(ulong totalBytes, string mode, int autoPercent)
         {
             const long GB = 1024L * 1024L * 1024L;
             long total = (long)totalBytes;
+            int pct = autoPercent > 0 ? autoPercent : 25;
             if (string.IsNullOrEmpty(mode) || mode.Equals("auto", StringComparison.OrdinalIgnoreCase))
             {
-                return (long)(totalBytes / 4);
+                return (long)(total * (pct / 100.0));
             }
             int gb;
             if (int.TryParse(mode, out gb) && gb > 0)
@@ -797,7 +806,7 @@ namespace Headroom
                 if (total > 0 && wanted > total) wanted = total;
                 return wanted;
             }
-            return (long)(totalBytes / 4);
+            return (long)(total * (pct / 100.0));
         }
 
         public EngineScan Scan(string selectedGameId, bool forceWmi)
@@ -862,12 +871,13 @@ namespace Headroom
                 scan.Games = games;
 
                 // Make sure an active game's process gets its signature validated if needed (already done for non-Windows).
+                ProfileDef profile = Profiles.Get(_store.Config.ActiveProfile);
                 Dictionary<int, ProcSample> byPid = new Dictionary<int, ProcSample>();
                 foreach (RawProc r in raw)
                 {
                     StaticCache st = staticByPid[r.Pid];
                     ProcSample sample;
-                    try { sample = Classify(r, st, active, games, ignored.Contains(r.Name)); }
+                    try { sample = Classify(r, st, active, games, ignored.Contains(r.Name), profile); }
                     catch (Exception ex)
                     {
                         _store.Log("Classification failed for " + r.Name + ": " + ex.Message);
@@ -922,7 +932,7 @@ namespace Headroom
                 scan.PlanTotalBytes = planTotal;
                 scan.ProjectedFreeBytes = Math.Min((long)total, (long)avail + planTotal);
                 scan.GoalMode = string.IsNullOrEmpty(_store.Config.FreeGoalMode) ? "auto" : _store.Config.FreeGoalMode;
-                scan.GoalBytes = ComputeGoalBytes(total, scan.GoalMode);
+                scan.GoalBytes = ComputeGoalBytes(total, scan.GoalMode, profile.GoalPercent);
 
                 // History (about one point every 1.2 seconds).
                 if ((DateTime.UtcNow - _lastHistoryUtc).TotalMilliseconds >= 1100)

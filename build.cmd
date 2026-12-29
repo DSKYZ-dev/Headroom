@@ -20,7 +20,7 @@ copy /Y "vendor\webview2\WebView2Loader.dll" "dist\" >nul
   -resource:"assets\headroom.ico",Headroom.assets.headroom.ico ^
   -lib:"vendor\webview2" ^
   -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll ^
-  -r:System.Management.dll -r:System.Web.Extensions.dll -r:System.Security.dll -r:System.Net.Http.dll ^
+  -r:System.Management.dll -r:System.Web.Extensions.dll -r:System.Security.dll -r:System.Net.Http.dll -r:System.IO.Compression.dll ^
   -r:Microsoft.Web.WebView2.Core.dll -r:Microsoft.Web.WebView2.WinForms.dll ^
   "src\Headroom\*.cs"
 if errorlevel 1 (
@@ -40,6 +40,7 @@ if errorlevel 1 (
   exit /b 1
 )
 if not exist "dist\licenses" mkdir "dist\licenses"
+if exist "vendor\xvirus\LICENSE.txt" copy /Y "vendor\xvirus\LICENSE.txt" "dist\licenses\Xvirus-LICENSE.txt" >nul
 if exist "THIRD_PARTY_NOTICES.md" copy /Y "THIRD_PARTY_NOTICES.md" "dist\" >nul
 if exist "LICENSE" copy /Y "LICENSE" "dist\" >nul
 copy /Y "vendor\webview2\LICENSE.txt" "dist\licenses\WebView2-LICENSE.txt" >nul

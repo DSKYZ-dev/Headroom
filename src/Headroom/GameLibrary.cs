@@ -168,12 +168,13 @@ namespace Headroom
                         g.Name = CleanGameName(name);
                         g.Source = "steam";
                         g.InstallDir = installDir;
-                        g.ExePath = "";
+                        string guessedExe = GuessGameExe(installDir, name);
+                        g.ExePath = guessedExe;
                         g.LaunchTarget = "steam://rungameid/" + appId;
                         g.LaunchKind = "uri";
                         g.IsCustom = false;
                         g.ArtSource = FindSteamArt(steamPath, appId);
-                        if (string.IsNullOrEmpty(g.ArtSource)) g.ArtSource = GuessGameExe(installDir, name);
+                        if (string.IsNullOrEmpty(g.ArtSource)) g.ArtSource = guessedExe;
                         list.Add(g);
                         ids.Add(id);
                     }

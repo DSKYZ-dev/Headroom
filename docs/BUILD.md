@@ -10,7 +10,7 @@ Headroom builds with tools that ship with Windows. There is no package restore a
 - PowerShell 5.1 or later for `scripts\create-shortcut.ps1`
 - Git (optional, for cloning and contributing)
 
-The WebView2 SDK DLLs are already vendored in `vendor\webview2\` (version 1.0.4443.33), along with `LICENSE.txt`, `NOTICE.txt`, and the NuGet `.nuspec`.
+The WebView2 SDK DLLs are already vendored in `vendor\webview2\` (version 1.0.4443.33), along with `LICENSE.txt`, `NOTICE.txt`, and the NuGet `.nuspec`. The on-demand Xvirus engine is not bundled; the File Scanner downloads it into the data folder on the first scan. Its MIT license text is in `vendor\xvirus\LICENSE.txt`.
 
 ## Build
 
@@ -27,9 +27,9 @@ The script:
    - `Microsoft.Web.WebView2.Core.dll`
    - `Microsoft.Web.WebView2.WinForms.dll`
    - `WebView2Loader.dll`
-3. Compiles `src\Headroom\*.cs` into `dist\Headroom.exe` as a 64-bit Winexe with optimization enabled, UTF-8 source handling, the app manifest, and the embedded application icon.
+3. Compiles `src\Headroom\*.cs` into `dist\Headroom.exe` as a 64-bit Winexe with optimization enabled, UTF-8 source handling, the app manifest, and the embedded application icon. The compile references include `System.IO.Compression.dll` for unpacking the Xvirus engine release.
 4. Replaces `dist\ui\` with a fresh copy of `ui\` and copies `assets\brand\dafe-mark.svg` to `dist\ui\assets\dafe-mark.svg` (the single source of the in-app mark).
-5. Copies `LICENSE` and `THIRD_PARTY_NOTICES.md` into `dist\`, and WebView2 license/notice files into `dist\licenses\`.
+5. Copies `LICENSE` and `THIRD_PARTY_NOTICES.md` into `dist\`, and WebView2 license/notice files plus `vendor\xvirus\LICENSE.txt` (`Xvirus-LICENSE.txt`) into `dist\licenses\`.
 
 A successful build prints:
 
@@ -51,7 +51,8 @@ dist/
 ├─ THIRD_PARTY_NOTICES.md
 ├─ licenses/
 │  ├─ WebView2-LICENSE.txt
-│  └─ WebView2-NOTICE.txt
+│  ├─ WebView2-NOTICE.txt
+│  └─ Xvirus-LICENSE.txt
 └─ ui/
    ├─ index.html
    ├─ assets/dafe-mark.svg
@@ -145,6 +146,8 @@ Run a clean build after changing C#, manifests, or `build.cmd`. After changing o
 Manual smoke checklist for UI work:
 
 - Overview loads with memory budget, game plan, and system pulse.
+- Performance shows detected hardware and profiles; Temp scan, Clean, and Optimize now keep the window responsive while they work.
+- Settings shows the In-game overlay toggle; the tray menu has an In-game overlay checkable item.
 - Processes filter tabs and search work; a detail drawer opens.
 - Startup & security shows Defender health and entries; Refresh completes.
 - File Scanner completes a scan of a known-safe file.
@@ -168,11 +171,8 @@ The Evergreen WebView2 Runtime installed on the PC is what actually renders the 
 ## Releasing a new version
 
 1. Update the version in:
-   - `src/Headroom/HeadroomApp.cs` (`Version`)
    - `src/Headroom/app.manifest` (`assemblyIdentity version`)
-   - `ui/index.html` (sidebar version label)
-   - `ui/js/settings.js` (About version cell)
-   - `README.md`, `docs/ARCHITECTURE.md`, and any docs that name the current version
+   - `README.md`, `docs/ARCHITECTURE.md`, and any docs that name the current version (the in-app interface shows no version numbers)
 2. Add a dated entry to `CHANGELOG.md`.
 3. Run `build.cmd` and verify `dist\Headroom.exe` and its license files.
 4. Run the smoke checklist with a fresh `HEADROOM_DATA_DIR`.
