@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build Headroom
+        shell: cmd
+        run: build.cmd
+
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          $required = @(
+            'dist\Headroom.exe',
+            'dist\Microsoft.Web.WebView2.Core.dll',
+            'dist\Microsoft.Web.WebView2.WinForms.dll',
+            'dist\WebView2Loader.dll',
+            'dist\ui\index.html',
+            'dist\ui\assets\dafe-mark.svg',
+            'dist\licenses\WebView2-LICENSE.txt'
+          )
+          foreach ($item in $required) {
+            if (-not (Test-Path -LiteralPath $item)) { throw "Missing build output: $item" }
+          }
+          Write-Host 'Build output verified.'
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Headroom-win-x64
+          path: dist/
+          if-no-files-found: error

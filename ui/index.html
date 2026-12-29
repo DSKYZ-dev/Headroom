@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://art.headroom.local; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Headroom</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/overview.css">
+  <link rel="stylesheet" href="css/processes.css">
+  <link rel="stylesheet" href="css/startup.css">
+  <link rel="stylesheet" href="css/drawer.css">
+  <link rel="stylesheet" href="css/scanner.css">
+  <link rel="stylesheet" href="css/games.css">
+  <link rel="stylesheet" href="css/modals.css">
+</head>
+<body>
+<!-- Icon sprite -->
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+  <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></symbol>
+  <symbol id="i-processes" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.8 7.5 9.4 4.5-1.6 7.5-5 7.5-9.4V6L12 3Z"/></symbol>
+  <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.8 7.5 9.4 4.5-1.6 7.5-5 7.5-9.4V6L12 3Z"/><path d="m8.7 12 2.2 2.2 4.4-4.6"/></symbol>
+  <symbol id="i-shield-alert" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.8 7.5 9.4 4.5-1.6 7.5-5 7.5-9.4V6L12 3Z"/><path d="M12 8.2v4.4M12 15.7h.01"/></symbol>
+  <symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7.2 7.5h9.6a5.2 5.2 0 0 1 5.1 6.2l-.6 3.3a2.7 2.7 0 0 1-4.7 1.3l-1.4-1.7H8.8l-1.4 1.7a2.7 2.7 0 0 1-4.7-1.3l-.6-3.3a5.2 5.2 0 0 1 5.1-6.2Z"/><path d="M7.5 10.5v3M6 12h3M15.5 11h.01M17.8 13.2h.01"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h7M15 18h5"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.4v13.2a1 1 0 0 0 1.53.85l10.2-6.6a1 1 0 0 0 0-1.7L9.53 4.55A1 1 0 0 0 8 5.4Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="4.5" width="4" height="15" rx="1.3"/><rect x="13.5" y="4.5" width="4" height="15" rx="1.3"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15.5V6.5A1.5 1.5 0 0 1 6.5 5h9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-3.6L4 9M4 4v5h5M4 13a8 8 0 0 0 14.7 3.6L20 15m0 5v-5h-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-alert-triangle" viewBox="0 0 24 24"><path d="M10.3 4.3 2.8 17.2A2 2 0 0 0 4.5 20h15a2 2 0 0 0 1.7-2.8L13.7 4.3a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4.2M12 16.6h.01"/></symbol>
+  <symbol id="i-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V13M12 16.4h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.7h.01"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-8 8M10 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V14"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 5.5v-1a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h1"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-10Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a1.8 1.8 0 0 0 1.8 1.8h5.8a1.8 1.8 0 0 0 1.8-1.8L17.5 7M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.3l3.4 2"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12l1-8Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7M12 14.5v2.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5L13.5 3Z"/><path d="M13.5 3v5.5H19"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M4 15.5v2.7A1.8 1.8 0 0 0 5.8 20h12.4a1.8 1.8 0 0 0 1.8-1.8v-2.7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3c2.5 2.5 3.7 5.5 3.7 9s-1.2 6.5-3.7 9c-2.5-2.5-3.7-5.5-3.7-9S9.5 5.5 12 3Z"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.4-4.6A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></symbol>
+  <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.5 4 8 20M16 4l-1.5 16M4.5 9h16M3.5 15h16"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5a3.2 3.2 0 0 1 0 6.2M17.5 14.2a6 6 0 0 1 4 5.8"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7.2 3.5h2.6l1.4 4-2 1.4a12.5 12.5 0 0 0 5.9 5.9l1.4-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 5.2 5.7a2 2 0 0 1 2-2.2Z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="m15.5 10.5 5-3v9l-5-3v-3Z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10.2 13.8M21 3l-6.5 18-4.3-7.2L3 9.5 21 3Z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5.5l10-2V16M9 8.5l10-2"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 9.7 4.4 4.4 0 0 1 17 18.5H7Z"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 8.5 4.5v9L12 21l-8.5-4.5v-9L12 3Z"/><path d="m3.7 7.7 8.3 4.5 8.3-4.5M12 12.2V21"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5ZM15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3.2 2.7L7 14.9M12.5 15h4.5"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 4.8-9 4.8-9-4.8L12 3ZM3.5 12l8.5 4.5 8.5-4.5M3.5 16.2l8.5 4.5 8.5-4.5"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6.2c0 1.7 3.6 3 8 3s8-1.3 8-3V5.5M4 11.7V18c0 1.7 3.6 3 8 3s8-1.3 8-3v-6.3"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m11 3 1.7 4.8L17.5 9.5l-4.8 1.7L11 16l-1.7-4.8L4.5 9.5l4.8-1.7L11 3ZM18.5 14l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9.9-2.4Z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2.5 12.5h4.2l2.5-7 5.2 13.5 2.6-6.5h4.5"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M4 12h16"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.5 6.5a8 8 0 1 0 11 0"/></symbol>
+  <symbol id="i-hard-drive" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5.5 13 8 5.5h8L18.5 13M7 16.5h.01M10.5 16.5h.01"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M6.5 12.5 12 7l5.5 5.5M6.5 17.5h11" stroke-width="2.6"/></symbol>
+</svg>
+
+<div class="app is-loading" id="app">
+  <!-- Title bar -->
+  <header class="titlebar" id="titlebar">
+    <div class="title-brand">
+      <span class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#CDF564"/><path d="M8 15.6 14 9.5l6 6.1" fill="none" stroke="#0D1306" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 21h12" fill="none" stroke="#0D1306" stroke-width="3" stroke-linecap="round"/></svg>
+      </span>
+      <span class="brand-name">Headroom</span>
+      <span class="brand-tag">v1.0</span>
+    </div>
+    <div class="title-drag" id="title-drag" title="Drag to move"></div>
+    <div class="title-right">
+      <span class="title-dafe" title="Produced by DAFE Productions"><img src="assets/dafe-mark.svg" alt="DAFE Productions logo" draggable="false"><span class="dafe-word"><strong>DAFE</strong><small>PRODUCTIONS</small></span></span>
+      <span class="title-local" id="title-local" title="Files and process data stay on this PC."><svg class="ic"><use href="#i-lock"></use></svg>Local only</span>
+      <div class="win-controls">
+        <button class="win-btn" id="win-min" type="button" aria-label="Minimize"><svg class="ic"><use href="#i-minus"></use></svg></button>
+        <button class="win-btn" id="win-max" type="button" aria-label="Maximize"><svg class="ic"><use href="#i-maximize"></use></svg></button>
+        <button class="win-btn close" id="win-close" type="button" aria-label="Close"><svg class="ic"><use href="#i-x"></use></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <nav class="nav" aria-label="Main navigation">
+        <div class="nav-label">Workspace</div>
+        <button class="nav-item active" type="button" data-page="overview"><svg class="ic"><use href="#i-overview"></use></svg><span>Overview</span></button>
+        <button class="nav-item" type="button" data-page="processes"><svg class="ic"><use href="#i-processes"></use></svg><span>Processes</span><span class="nav-badge warn" id="nav-proc-badge" hidden>0</span></button>
+        <button class="nav-item" type="button" data-page="startup" title="Startup &amp; security"><svg class="ic"><use href="#i-power"></use></svg><span>Startup</span><span class="nav-badge warn" id="nav-startup-badge" hidden>0</span></button>
+        <button class="nav-item" type="button" data-page="scanner"><svg class="ic"><use href="#i-shield"></use></svg><span>File Scanner</span></button>
+        <button class="nav-item" type="button" data-page="games"><svg class="ic"><use href="#i-gamepad"></use></svg><span>Games</span><span class="nav-count" id="nav-games-count" hidden>0</span></button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="rail-meter" id="rail-meter">
+        <div class="rail-meter-head"><span class="eyebrow">Available RAM</span><span class="live-dot small"></span></div>
+        <div class="rail-meter-value"><strong id="rail-avail">–</strong><span id="rail-unit">GB</span></div>
+        <div class="rail-bar" aria-hidden="true">
+          <div class="rail-bar-now" id="rail-bar-now"></div>
+          <div class="rail-bar-plan" id="rail-bar-plan"></div>
+          <div class="rail-bar-goal" id="rail-bar-goal"></div>
+        </div>
+        <div class="rail-meter-foot"><span id="rail-caption">of – GB total</span><span id="rail-goal">Goal –</span></div>
+      </div>
+
+      <button class="nav-item nav-settings" type="button" id="nav-settings"><svg class="ic"><use href="#i-settings"></use></svg><span>Settings</span></button>
+      <div class="rail-version">Headroom 1.0.0 <span>·</span> No telemetry</div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main" id="main">
+
+      <!-- ============================== OVERVIEW ============================== -->
+      <section class="page active" id="page-overview" data-page="overview">
+        <div class="page-header">
+          <div>
+            <h1>Overview</h1>
+            <p class="page-sub">See what is using your RAM and make room for your next game.</p>
+          </div>
+          <div class="header-actions">
+            <span class="host-chip" id="host-chip"><svg class="ic"><use href="#i-monitor"></use></svg><span id="host-chip-text">Your PC</span></span>
+          </div>
+        </div>
+
+        <div class="overview-grid">
+          <!-- Memory budget -->
+          <div class="card mem-card">
+            <div class="card-head">
+              <div class="eyebrow"><span class="live-dot"></span>Memory budget</div>
+              <div class="card-head-right"><span class="chip" id="mem-goal-chip">Goal –</span></div>
+            </div>
+            <div class="mem-body">
+              <div class="mem-left">
+                <div class="mem-kicker">Available for your game</div>
+                <div class="mem-big"><span id="mem-avail-num">–</span><span class="mem-unit" id="mem-unit">GB</span></div>
+                <div class="mem-sub" id="mem-sub">Reading memory…</div>
+                <div class="mem-bar" aria-hidden="true">
+                  <div class="mem-seg used" id="mem-seg-used"></div>
+                  <div class="mem-seg now" id="mem-seg-now"></div>
+                  <div class="mem-seg plan" id="mem-seg-plan"></div>
+                  <div class="mem-goal" id="mem-goal-mark"><span>GOAL</span></div>
+                </div>
+                <div class="mem-legend">
+                  <span><i class="lg used"></i>In use</span>
+                  <span><i class="lg now"></i>Available now</span>
+                  <span><i class="lg plan"></i>After parking</span>
+                </div>
+                <div class="mem-insight" id="mem-insight"></div>
+              </div>
+              <div class="mem-ring-wrap">
+                <div class="ring-box">
+                  <svg viewBox="0 0 240 240" class="ring-svg" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="ringNowGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E4FF96"/><stop offset="1" stop-color="#B6EC4A"/></linearGradient>
+                      <linearGradient id="ringPlanGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#CDF564" stop-opacity=".46"/><stop offset="1" stop-color="#CDF564" stop-opacity=".16"/></linearGradient>
+                    </defs>
+                    <circle cx="120" cy="120" r="90" class="ring-track"/>
+                    <circle cx="120" cy="120" r="90" class="ring-arc ring-plan-arc" id="ring-plan" transform="rotate(-90 120 120)"/>
+                    <circle cx="120" cy="120" r="90" class="ring-arc ring-now-arc" id="ring-now" transform="rotate(-90 120 120)"/>
+                    <g id="ring-goal" class="ring-goal"><line x1="120" y1="16" x2="120" y2="26"/></g>
+                  </svg>
+                  <div class="ring-center">
+                    <span class="ring-label">Available now</span>
+                    <strong id="ring-big">–</strong>
+                    <em id="ring-delta"></em>
+                  </div>
+                </div>
+                <div class="ring-caption" id="ring-caption"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Game plan -->
+          <div class="card plan-card" id="plan-card">
+            <div class="card-head plan-head">
+              <div class="eyebrow" id="plan-eyebrow"><svg class="ic"><use href="#i-sparkles"></use></svg>Game plan</div>
+              <div class="plan-head-right"><select id="game-select" class="game-select" aria-label="Selected game"></select></div>
+            </div>
+            <div class="plan-content" id="plan-content"></div>
+          </div>
+
+          <!-- System pulse -->
+          <div class="card pulse-card">
+            <div class="card-head">
+              <div class="eyebrow"><span class="live-dot"></span>System pulse</div>
+              <span class="chip subtle" id="pulse-cores">– threads</span>
+            </div>
+            <div class="pulse-top">
+              <div class="pulse-cpu"><span class="pulse-num" id="pulse-cpu">0%</span><span class="pulse-cap">CPU load</span></div>
+              <div class="spark-wrap">
+                <svg viewBox="0 0 260 72" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CDF564" stop-opacity=".26"/><stop offset="1" stop-color="#CDF564" stop-opacity="0"/></linearGradient>
+                  </defs>
+                  <line x1="0" y1="36" x2="260" y2="36" class="spark-grid"/>
+                  <path id="spark-area" class="spark-area" d="M0 72 L260 72 Z"/>
+                  <path id="spark-line" class="spark-line" d="M0 72 L260 72"/>
+                </svg>
+              </div>
+            </div>
+            <div class="pulse-stats">
+              <div><span>Processes</span><strong id="pulse-procs">–</strong></div>
+              <div><span>Memory in use</span><strong id="pulse-memory">–</strong></div>
+              <div><span>Up time</span><strong id="pulse-uptime">–</strong></div>
+            </div>
+          </div>
+
+          <!-- Needs review -->
+          <div class="card review-card">
+            <div class="card-head">
+              <div class="eyebrow"><svg class="ic"><use href="#i-eye"></use></svg>Needs a look</div>
+              <span class="chip subtle" id="review-chip" hidden></span>
+            </div>
+            <div class="review-body" id="review-body"></div>
+          </div>
+
+          <!-- Recent activity -->
+          <div class="card activity-card">
+            <div class="card-head">
+              <div class="eyebrow"><svg class="ic"><use href="#i-activity"></use></svg>Recent activity</div>
+            </div>
+            <div class="activity-body" id="activity-body"></div>
+          </div>
+        </div>
+
+        <div class="overview-foot">
+          <span><svg class="ic"><use href="#i-info"></use></svg>Amounts are estimates. Actual memory freed depends on Windows and shared app memory.</span>
+          <span><svg class="ic"><use href="#i-lock"></use></svg>Headroom never closes Windows, security, audio, launcher, or game processes.</span>
+        </div>
+      </section>
+
+      <!-- ============================== PROCESSES ============================== -->
+      <section class="page" id="page-processes" data-page="processes">
+        <div class="page-header">
+          <div>
+            <h1>Processes</h1>
+            <p class="page-sub">See what is running. Park safe apps or review unusual activity.</p>
+          </div>
+          <div class="header-actions">
+            <span class="scan-stamp" id="proc-stamp"></span>
+            <button class="btn btn-ghost" type="button" id="btn-rescan"><svg class="ic"><use href="#i-refresh"></use></svg>Run safety scan</button>
+          </div>
+        </div>
+
+        <div class="stat-row" id="proc-stats"></div>
+
+        <div class="card table-card">
+          <div class="table-toolbar">
+            <div class="filter-tabs" id="proc-tabs" role="tablist" aria-label="Process filters"></div>
+            <div class="search-box">
+              <svg class="ic"><use href="#i-search"></use></svg>
+              <input id="proc-search" type="search" placeholder="Search name, path, or publisher" autocomplete="off" spellcheck="false" aria-label="Search processes">
+              <kbd>/</kbd>
+            </div>
+          </div>
+          <div class="proc-head" id="proc-head"></div>
+          <div class="table-scroll" id="proc-scroll"><div id="proc-rows"></div></div>
+        </div>
+      </section>
+
+      <!-- ============================== STARTUP & SECURITY ============================== -->
+      <section class="page" id="page-startup" data-page="startup">
+        <div class="page-header">
+          <div>
+            <h1>Startup &amp; security</h1>
+            <p class="page-sub">Review apps that start with Windows, scheduled tasks, and your antivirus health.</p>
+          </div>
+          <div class="header-actions">
+            <span class="scan-stamp" id="startup-stamp"></span>
+            <button class="btn btn-ghost" type="button" id="btn-security-refresh"><svg class="ic"><use href="#i-refresh"></use></svg>Refresh</button>
+          </div>
+        </div>
+
+        <div id="security-health"></div>
+
+        <div class="card table-card startup-card">
+          <div class="table-toolbar">
+            <div class="filter-tabs" id="startup-tabs" role="tablist" aria-label="Startup filters"></div>
+            <div class="search-box">
+              <svg class="ic"><use href="#i-search"></use></svg>
+              <input id="startup-search" type="search" placeholder="Search name, path, or publisher" autocomplete="off" spellcheck="false" aria-label="Search startup items and scheduled tasks">
+              <kbd>/</kbd>
+            </div>
+          </div>
+          <div id="startup-notice" class="st-notice" role="status" hidden></div>
+          <div class="st-head" id="startup-head">
+            <span>Item</span><span>Source</span><span class="st-col-trigger">When it runs</span><span class="st-col-trust">Signature</span><span class="st-col-right">Details</span>
+          </div>
+          <div class="table-scroll" id="startup-scroll"><div id="startup-rows"></div></div>
+        </div>
+      </section>
+
+      <!-- ============================== FILE SCANNER ============================== -->
+      <section class="page" id="page-scanner" data-page="scanner">
+        <div class="page-header">
+          <div>
+            <h1>File Scanner</h1>
+            <p class="page-sub">Check a file before you trust it. Headroom looks at its signature, Windows Defender, and VirusTotal.</p>
+          </div>
+          <div class="header-actions">
+            <span class="host-chip" id="scanner-key-chip"><svg class="ic"><use href="#i-cloud"></use></svg><span id="scanner-key-text">Cloud checks off</span></span>
+          </div>
+        </div>
+
+        <div class="scanner-grid">
+          <div class="scanner-main" id="scanner-main"></div>
+          <aside class="scanner-side">
+            <div class="card side-card">
+              <div class="eyebrow"><svg class="ic"><use href="#i-layers"></use></svg>How verdicts work</div>
+              <div class="verdict-legend">
+                <div><span class="vd good"></span><div><strong>Clean</strong><p>Security engines found no threats in this file.</p></div></div>
+                <div><span class="vd lime"></span><div><strong>Looks safe</strong><p>Valid signature and Windows Defender found no threats. No cloud check yet.</p></div></div>
+                <div><span class="vd neutral"></span><div><strong>Unverified</strong><p>Not enough checks to say it is safe. Get a second opinion.</p></div></div>
+                <div><span class="vd warn"></span><div><strong>Suspicious</strong><p>Some traits or engines raised a flag. Review before opening.</p></div></div>
+                <div><span class="vd bad"></span><div><strong>Malicious</strong><p>Windows Defender or several security engines flagged it. Do not open it.</p></div></div>
+              </div>
+            </div>
+
+            <div class="card side-card history-card">
+              <div class="card-head"><div class="eyebrow"><svg class="ic"><use href="#i-clock"></use></svg>Recent scans</div></div>
+              <div id="scan-history"></div>
+            </div>
+
+            <div class="privacy-note">
+              <svg class="ic"><use href="#i-lock"></use></svg>
+              <span>Your files stay on this PC. Headroom sends a file to VirusTotal only after you confirm it.</span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============================== GAMES ============================== -->
+      <section class="page" id="page-games" data-page="games">
+        <div class="page-header">
+          <div>
+            <h1>Games</h1>
+            <p class="page-sub">Pick a game. Headroom protects it and plans what to park before you play.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" type="button" id="btn-detect-games"><svg class="ic"><use href="#i-refresh"></use></svg>Scan for games</button>
+            <button class="btn btn-primary" type="button" id="btn-add-game"><svg class="ic"><use href="#i-plus"></use></svg>Add game</button>
+          </div>
+        </div>
+        <div id="games-alert"></div>
+        <div class="games-grid" id="games-grid"></div>
+        <div class="card protected-strip">
+          <div class="protected-head">
+            <div>
+              <div class="eyebrow"><svg class="ic"><use href="#i-shield-check"></use></svg>Always protected</div>
+              <p>Headroom will not park these, even if they use a lot of RAM.</p>
+            </div>
+          </div>
+          <div class="protected-chips">
+            <span><svg class="ic"><use href="#i-monitor"></use></svg><div><strong>Windows system</strong><small>Core services and shell</small></div></span>
+            <span><svg class="ic"><use href="#i-shield"></use></svg><div><strong>Security apps</strong><small>Defender and antivirus</small></div></span>
+            <span><svg class="ic"><use href="#i-volume"></use></svg><div><strong>Display &amp; audio</strong><small>Drivers and device helpers</small></div></span>
+            <span><svg class="ic"><use href="#i-gamepad"></use></svg><div><strong>Launchers &amp; anti-cheat</strong><small>Steam, Epic, Battle.net, EAC</small></div></span>
+            <span><svg class="ic"><use href="#i-zap"></use></svg><div><strong>Your game</strong><small>Active game and helpers</small></div></span>
+            <span><svg class="ic"><use href="#i-lock"></use></svg><div><strong>Headroom</strong><small>This app and its runtime</small></div></span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Window resize handles -->
+  <div class="resize-handle n" data-edge="top"></div>
+  <div class="resize-handle s" data-edge="bottom"></div>
+  <div class="resize-handle e" data-edge="right"></div>
+  <div class="resize-handle w" data-edge="left"></div>
+  <div class="resize-handle ne" data-edge="topright"></div>
+  <div class="resize-handle nw" data-edge="topleft"></div>
+  <div class="resize-handle se" data-edge="bottomright"></div>
+  <div class="resize-handle sw" data-edge="bottomleft"></div>
+
+  <div id="drawer-root"></div>
+  <div id="modal-root"></div>
+  <div class="toast-stack" id="toasts" aria-live="polite"></div>
+
+  <div class="boot" id="boot">
+    <div class="boot-logo">
+      <svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#CDF564"/><path d="M8 15.6 14 9.5l6 6.1" fill="none" stroke="#0D1306" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 21h12" fill="none" stroke="#0D1306" stroke-width="3" stroke-linecap="round"/></svg>
+    </div>
+    <div class="boot-name">Headroom</div>
+    <div class="boot-studio"><img src="assets/dafe-mark.svg" alt=""><span>DAFE Productions</span></div>
+    <div class="boot-msg" id="boot-msg">Reading your system…</div>
+    <div class="boot-bar"><span></span></div>
+  </div>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/overview.js"></script>
+<script src="js/processes.js"></script>
+<script src="js/startup.js"></script>
+<script src="js/drawer.js"></script>
+<script src="js/scanner.js"></script>
+<script src="js/games.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

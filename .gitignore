@@ -1,0 +1,19 @@
+# Build output
+dist/
+*.exe
+*.dll
+*.pdb
+!vendor/webview2/*.dll
+
+# User and IDE files
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.log
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
